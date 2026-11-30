@@ -791,24 +791,63 @@ fn item_of(html: &str, id: &str) -> String {
     html[start..end].to_string()
 }
 
+/// The parts of the page's template `chain-steps`, in position order, as written: the text between
+/// its first `<div>` and its last `</div>`, split at each `</div><div>`.
+fn template_items(html: &str) -> Vec<&str> {
+    let open = "<template id=\"chain-steps\"><div>";
+    let start = html.find(open).unwrap() + open.len();
+    let end = html[start..].find("</div></template>").unwrap() + start;
+    html[start..end].split("</div><div>").collect()
+}
+
+/// The value of the attribute `name` of the first element in `html` that has it, as written, without
+/// its quotes.
+fn attribute_of<'a>(html: &'a str, name: &str) -> &'a str {
+    let open = format!(" {name}=\"");
+    let start = html.find(&open).unwrap() + open.len();
+    let end = html[start..].find('"').unwrap() + start;
+    &html[start..end]
+}
+
 #[test]
 fn a_task_with_dependencies_shows_its_chain() {
     let tmp = TempDir::new().unwrap();
     let (_work, html) = fixture_report(&tmp);
-    assert!(html.contains("<details class=\"chain\"><summary>Show chain</summary>"));
 
-    // T-005 waits for T-004 (`depends: T-004` in the fixture): its details end with the chain, after
-    // the technical details and before the end of the entry, and its row says "this task".
+    // T-005 waits for T-004 (`depends: T-004` in the fixture): its details end with the chain part,
+    // after the technical details and before the end of the entry. The part holds the positions of
+    // its lines, and the sentence that shows without scripts names the entry it waits for.
     let item = item_of(&html, "T-005");
     in_order(
         &item,
         &[
             "<details class=\"tech\">",
-            "<details class=\"chain\"><summary>Show chain</summary>",
-            "<span class=\"cid\">T-004</span>",
-            "<b>this task</b>",
+            "<details class=\"chain\" data-b=\"",
+            "<summary>Show chain</summary>",
+            "The full chain needs scripts. Waits for: <span class=\"cid\">T-004</span>.",
             "</details>\n</div></details></li>\n",
         ],
+    );
+    assert!(!item.contains("<p class=\"chain-line\">"), "{item}");
+
+    // The script draws the lines from the positions: each position names a part of the template.
+    let steps = template_items(&html);
+    let lines: Vec<Vec<&str>> = attribute_of(&item, "data-b")
+        .split(';')
+        .map(|line| {
+            line.split(',')
+                .map(|pos| steps[pos.parse::<usize>().unwrap()])
+                .collect()
+        })
+        .collect();
+    assert!(
+        lines.iter().any(|parts| {
+            parts
+                .iter()
+                .any(|part| part.contains("<span class=\"cid\">T-004</span>"))
+                && parts.last() == Some(&"<b>this task</b>")
+        }),
+        "{lines:?}"
     );
 
     // T-016 has no `depends` and nothing waits for it, so it has no chain.
@@ -843,4 +882,24 @@ fn the_page_writes_the_parts_of_the_chains_once_in_a_template() {
         1,
         "{template}"
     );
+}
+
+#[test]
+fn the_script_draws_a_chain_when_it_is_opened() {
+    let tmp = TempDir::new().unwrap();
+    let (_work, html) = fixture_report(&tmp);
+    let html = lf(&html);
+    // The page's only script is the text between its tags.
+    let open = "<script>\n";
+    let start = html.find(open).unwrap() + open.len();
+    let end = html.find("</script>").unwrap();
+    let script = &html[start..end];
+    for text in [
+        "getElementById('chain-steps')",
+        "addEventListener('toggle'",
+        "data-drawn",
+        ".chain-noscript",
+    ] {
+        assert!(script.contains(text), "{text} is missing from the script");
+    }
 }

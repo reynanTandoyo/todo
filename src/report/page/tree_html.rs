@@ -206,8 +206,9 @@ fn percent(done: usize, total: usize) -> usize {
 
 /// The part of an entry that opens on click (R-REPORT-1, "Details"): "Summary", or "Why" when there
 /// is no summary; "Result" for a done entry; the closed "Technical details"; and, last, the closed
-/// "Show chain" of R-REPORT-7 when the task has a chain. Nothing is written when none of them is
-/// present.
+/// "Show chain" of R-REPORT-7 when the task has a chain. That part holds the positions of its steps
+/// in the page's list of steps, and the page's script draws it when it is opened. Nothing is written
+/// when none of them is present.
 fn push_details(h: &mut String, entry: &EntryView, today: NaiveDate) {
     let mut body = String::new();
     if let Some(summary) = &entry.summary {
@@ -221,8 +222,8 @@ fn push_details(h: &mut String, entry: &EntryView, today: NaiveDate) {
     if let Some(technical) = technical_details(&entry.details, today) {
         body.push_str(&technical);
     }
-    if let Some(chain) = &entry.chain {
-        super::chain_html::push_chain(&mut body, chain);
+    if let Some(code) = &entry.chain_code {
+        super::chain_html::push_chain_part(&mut body, code);
     }
     if !body.is_empty() {
         let _ = write!(h, "<div class=\"more\">{body}</div>");
