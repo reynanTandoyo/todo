@@ -1,11 +1,12 @@
 //! The closed part "Show chain" of a task's details (T-242; R-REPORT-7; T-228).
 //!
-//! [`push_chain`] writes the chain of one task from [`super::chain::Chain`] in the markup of
-//! `docs/report-mockup.html`: a `details.chain` element, closed, with the groups "Before this task"
-//! and "After this task", one `p.chain-line` per path and a count of the paths not shown. A step is
-//! its state mark (or a milestone's "M"), its ID and its title, with its state in words for screen
-//! readers and print. Every text from the file is escaped with [`escape`]; titles also go through
-//! [`inline_code`], as the titles of the rest of the page do. The part needs no script.
+//! [`encode_chain`] turns the chain of one task from [`super::chain::Chain`] into positions in the
+//! page's [`StepTable`], which holds each part of the chains once (R-REPORT-7). [`push_chain_part`]
+//! writes the closed `details.chain` with those positions as `data-b`, `data-bm`, `data-a` and
+//! `data-am`, and a sentence for a page without scripts. The page writes the table once, in
+//! `template#chain-steps`, and the page's script draws the lines in the markup of
+//! `docs/report-mockup.html` when the part is first opened. Every text from the file is escaped
+//! with [`escape`]; titles also go through [`inline_code`], as the titles of the rest of the page do.
 
 use std::collections::HashMap;
 use std::fmt::Write as _;
@@ -16,9 +17,6 @@ use super::text::inline_code;
 use super::tree::{MilestoneState, MilestoneView, Tree};
 use crate::report::html::escape;
 
-/// The separator between two steps of a line: an arrow with a space on each side.
-const ARROW: &str = " \u{2192} ";
-
 /// The ellipsis of a cut path and of a loop back ("… back to T-005").
 const ELLIPSIS: &str = "\u{2026}";
 
@@ -28,39 +26,6 @@ const ELLIPSIS: &str = "\u{2026}";
 enum Group {
     Before,
     After,
-}
-
-/// Writes the closed part "Show chain" of a task (R-REPORT-7): the group of paths before the task
-/// and the group of paths after it. A group with no path is left out, and so is its count of
-/// paths not shown when there is none.
-pub fn push_chain(h: &mut String, chain: &Chain) {
-    h.push_str("<details class=\"chain\"><summary>Show chain</summary>\n");
-    if !chain.before.is_empty() {
-        h.push_str("<p class=\"lbl\">Before this task</p>\n");
-        for path in &chain.before {
-            push_line(h, path, Group::Before);
-        }
-        push_more(h, chain.more_before);
-    }
-    if !chain.after.is_empty() {
-        h.push_str("<p class=\"lbl\">After this task</p>\n");
-        for path in &chain.after {
-            push_line(h, path, Group::After);
-        }
-        push_more(h, chain.more_after);
-    }
-    h.push_str("</details>\n");
-}
-
-/// Writes one path as a `p.chain-line`. A line before the task reads from its far end to the task,
-/// and a line after the task from the task to its far end. A cut path is marked with "…" at the far
-/// end of its line, and a loop with "… back to" at the end of its steps.
-fn push_line(h: &mut String, path: &Path, group: Group) {
-    let _ = writeln!(
-        h,
-        "<p class=\"chain-line\">{}</p>",
-        line_parts(path, group).join(ARROW)
-    );
 }
 
 /// The parts of one path's line, in the order they are read, before they are joined by the arrow.
@@ -158,13 +123,6 @@ const fn milestone_words(state: MilestoneState) -> &'static str {
         MilestoneState::InProgress => "in progress",
         MilestoneState::Finished(_) => "finished",
         MilestoneState::Cancelled(_) => "cancelled",
-    }
-}
-
-/// The count of paths not shown, after a group's lines (see [`more_text`]).
-fn push_more(h: &mut String, more: usize) {
-    if let Some(text) = more_text(more) {
-        let _ = writeln!(h, "<p class=\"muted\">{text}</p>");
     }
 }
 
@@ -381,6 +339,9 @@ mod tests {
             waited_by: Vec::new(),
         }
     }
+
+    /// The separator between two steps of a line: an arrow with a space on each side.
+    const ARROW: &str = " \u{2192} ";
 
     /// What the page's script draws when a closed chain part is opened (R-REPORT-7): the lines of
     /// `code`, read back from the positions in `table`.
