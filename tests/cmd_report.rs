@@ -903,3 +903,49 @@ fn the_script_draws_a_chain_when_it_is_opened() {
         assert!(script.contains(text), "{text} is missing from the script");
     }
 }
+
+#[test]
+fn a_page_with_many_dependencies_writes_each_step_once() {
+    // Sixty tasks, each waiting for the two before it: the paths through them grow very fast, and
+    // every chain holds the same steps many times (R-REPORT-7).
+    let tmp = TempDir::new().unwrap();
+    let mut body = format!("{FIXTURE_MARKER}<!-- todo-format: 2 -->\n# Ladder\n\n## Now\n\n");
+    for k in 1..=60 {
+        body.push_str(&format!(
+            "### T-{k:03} · Rung {k:03} of the ladder\n- status: open\n- owner: —\n"
+        ));
+        if k == 2 {
+            body.push_str("- depends: T-001\n");
+        } else if k >= 3 {
+            body.push_str(&format!("- depends: T-{:03}, T-{:03}\n", k - 1, k - 2));
+        }
+    }
+    let (home, work, _todo) = setup_proj(&tmp, &body);
+    let out = report(&home, &work, &[]);
+    assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
+    let html = default_html(&work);
+
+    // Each step is written once for the whole page, not once per path, so the page stays small.
+    assert!(
+        html.len() < 250_000,
+        "the page is {} bytes, not under 250,000",
+        html.len()
+    );
+
+    // The title of one task is in the tree, once in the template of steps, and once in the
+    // "Depends" line of each of the two tasks that wait for it (T-031 and T-032): four at most.
+    let title = "Rung 030 of the ladder";
+    let count = html.matches(title).count();
+    assert!(
+        count <= 4,
+        "{title:?} is on the page {count} times, not at most four"
+    );
+
+    // T-030 has more paths before it than a chain shows: 10 lines, and a count of the rest.
+    let item = item_of(&html, "T-030");
+    let before = attribute_of(&item, "data-b");
+    assert_eq!(before.split(';').count(), 10, "{before}");
+    let steps = template_items(&html);
+    let more = steps[attribute_of(&item, "data-bm").parse::<usize>().unwrap()];
+    assert!(more.contains("and more than 100 more paths"), "{more}");
+}
