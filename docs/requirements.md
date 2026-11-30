@@ -1,7 +1,7 @@
 # todo — requirements
 
-Version 1, 2026-11-15; v0.8 added 2026-11-20; v1.2 added 2026-11-27. **Complete:** every decision is made (§3) and nothing
-waits on an answer.
+Version 1, 2026-11-15; v0.8 added 2026-11-20; v1.2 added 2026-11-27; v1.3 added 2026-11-30.
+**Complete:** every decision is made (§3) and nothing waits on an answer.
 Companion documents: [format.md](format.md) (the exact file format), [research.md](research.md)
 (what was studied and why), and the work plan [`../TODO.md`](../TODO.md). Changing a requirement is
 itself a task in `TODO.md`.
@@ -1219,16 +1219,22 @@ with its word.
   - The mode follows the system setting (`prefers-color-scheme`) until the button is used. Both
     choices are remembered in the browser (`localStorage`, keys `todo-report-theme` and
     `todo-report-cb`); a failure to read or store them is ignored.
-  - It is one small inline script that names no address and loads nothing. Without scripts the page
-    shows every entry in the system's mode with the normal colours of that mode, and the buttons
-    are hidden. The buttons are left out when printing. Without scripts the archive stays under
-    Earlier work, as in v1.0.
+  - It is one small inline script that names no address and loads nothing. From v1.3 it also draws
+    a task's chain when the chain is opened (R-REPORT-7). Without scripts the page shows every
+    entry in the system's mode with the normal colours of that mode, and the buttons are hidden.
+    The buttons are left out when printing. Without scripts the archive stays under Earlier work,
+    as in v1.0.
 - **R-REPORT-7 COULD** From v1.1 a task's details show its chain on request: the tasks it waits for
   and the tasks that wait for it, through `depends`, so a person sees why a task is where it is.
   The main view does not change.
   - It is a closed part "Show chain" at the end of an opened task's details (R-REPORT-1), after
-    Technical details. It needs no script. A task that has no `depends` and that no entry's
-    `depends` names has no such part. Milestones have none.
+    Technical details. From v1.3 each step is written once for the whole page, in a list of steps
+    that the page's inline script (R-REPORT-6) reads; a task's part holds only the positions of its
+    steps in that list, and the script draws its lines the first time the part is opened, so a page
+    with many dependencies stays small. The lines drawn are the ones described below. Without
+    scripts the opened part says that the full chain needs scripts and names, by ID, the entries
+    the task waits for and the entries that wait for it. A task that has no `depends` and that no
+    entry's `depends` names has no such part. Milestones have none.
   - Opened, it shows two groups. *Before this task*: one line per path through `depends` from a
     task that waits for nothing (or whose dependencies are not found) to this task. *After this
     task*: one line per path from this task through the entries whose `depends` name it, to an
@@ -1248,9 +1254,12 @@ with its word.
     after it ends with "…"). More lines are counted, up to 100: "and 3 more paths",
     or "and more than 100 more paths".
   - Both files are searched: `TODO.md` and `TODO-archive.md`. The work done for one task is
-    bounded by these limits, so the page stays within NFR-3 on the 5,000-entry file.
+    bounded by these limits, so the page stays within NFR-3 on the 5,000-entry file. A step is
+    written once however many paths hold it, so the page grows with the number of different
+    steps, not with the number of paths.
   - Unit tests cover a straight chain, a branch, a step in the archive, a milestone step, an ID
-    that is not found, a loop, the limits, and a task without a chain.
+    that is not found, a loop, the limits, and a task without a chain; and a test checks that the
+    positions of each part, looked up in the list of steps as the script does, give these lines.
 
 ```powershell
 todo report --html --open
@@ -1945,6 +1954,10 @@ With `TODO_REGISTER`, the lock and `report-all.html` sit next to the file it nam
   files as they are on disk (R-SCOPE-3, with the new error code `UNCOMMITTED_CHANGES`); the output
   of `done` and of `verify --wave` says what happened to each check (R-VERIFY-3); the rules trial
   (TEST-10) and the mutation run of the guard modules (TEST-11). The format stays version 3.
+- **v1.3** — decided by the planner on 2026-11-30 under the owner's delegation, from GitHub issue 1
+  (the status page of a project with 558 tasks was 2.6 MB, 70% of it chains): each step of a chain
+  is written once for the page and a chain is drawn when it is opened (R-REPORT-7, R-REPORT-6).
+  The format stays version 3.
 
 ---
 
