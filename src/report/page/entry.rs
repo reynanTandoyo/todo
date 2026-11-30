@@ -153,6 +153,9 @@ pub struct EntryView {
     pub details: Details,
     /// The chain of R-REPORT-7, filled in by chain::fill_chains; None in entry_view.
     pub chain: Option<super::chain::Chain>,
+    /// The chain as positions in the page's table of steps (R-REPORT-7); set by
+    /// `chain_html::encode_chains`, None in entry_view.
+    pub chain_code: Option<super::chain_html::ChainCode>,
 }
 
 /// The technical details of an entry. Empty fields are `None` or empty, and the page leaves them out.
@@ -243,6 +246,7 @@ pub fn entry_view(task: &Task, ctx: &Ctx<'_>) -> EntryView {
         },
         details: details(task, ctx),
         chain: None,
+        chain_code: None,
     }
 }
 

@@ -52,6 +52,8 @@ pub struct PageData {
     /// The planner's part (More, R-REPORT-3): the planning state and the counts per area, as
     /// [`super::model`] decides them.
     pub planner: model::Page,
+    /// Every part of the chains, each once, in the order of their positions (R-REPORT-7).
+    pub chain_steps: Vec<String>,
 }
 
 /// Builds the page from the task list, its archive when there is one, the configuration and the
@@ -84,6 +86,12 @@ pub fn build(
     if let Some(earlier) = earlier.as_mut() {
         chain::fill_chains(&mut earlier.tree, &index);
     }
+    // One table of steps for both trees; TODO.md is encoded first, then the archive.
+    let mut table = chain_html::StepTable::new();
+    chain_html::encode_chains(&mut tree, &mut table);
+    if let Some(earlier) = earlier.as_mut() {
+        chain_html::encode_chains(&mut earlier.tree, &mut table);
+    }
     let counts_with_archive = earlier.as_ref().map(|e| tree.counts.plus(e.tree.counts));
     PageData {
         title: planner.title.clone(),
@@ -105,6 +113,7 @@ pub fn build(
             .collect(),
         tree,
         planner,
+        chain_steps: table.items().to_vec(),
     }
 }
 

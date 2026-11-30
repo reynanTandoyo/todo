@@ -11,8 +11,9 @@ use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use super::chain::{Chain, MAX_COUNTED, Path, PathEnd, Step, StepState};
+use super::entry::EntryView;
 use super::text::inline_code;
-use super::tree::MilestoneState;
+use super::tree::{MilestoneState, MilestoneView, Tree};
 use crate::report::html::escape;
 
 /// The separator between two steps of a line: an arrow with a space on each side.
@@ -279,6 +280,31 @@ fn encode_group(
     }
     let more_pos = more_text(more).map(|text| table.position(&text));
     (lines.join(";"), more_pos)
+}
+
+/// Sets the chain of every task of `tree` as positions in `table` (R-REPORT-7), in the order
+/// `chain::fill_chains` walks the tree: other work first, then each milestone's tasks and then its
+/// milestones. Each entry with a chain gets its `chain_code`; the others keep `None`.
+pub fn encode_chains(tree: &mut Tree, table: &mut StepTable) {
+    encode_in(&mut tree.other, table);
+    encode_below(&mut tree.milestones, table);
+}
+
+/// Encodes the tasks of each milestone in `milestones`, and then those below it.
+fn encode_below(milestones: &mut [MilestoneView], table: &mut StepTable) {
+    for milestone in milestones {
+        encode_in(&mut milestone.tasks, table);
+        encode_below(&mut milestone.milestones, table);
+    }
+}
+
+/// Encodes the chain of each entry in `entries` that has one.
+fn encode_in(entries: &mut [EntryView], table: &mut StepTable) {
+    for entry in entries {
+        if let Some(chain) = &entry.chain {
+            entry.chain_code = Some(encode_chain(chain, table));
+        }
+    }
 }
 
 /// Writes the closed part "Show chain" of a task as the page writes it (R-REPORT-7): the positions
@@ -694,5 +720,40 @@ mod tests {
         push_chain_part(&mut h, &code);
         assert!(h.contains(" Waited for by: <span class=\"cid\">T-&lt;9&gt;</span>."));
         assert!(!h.contains("T-<9>"));
+    }
+
+    #[test]
+    fn the_page_holds_each_step_once_and_each_chain_as_positions() {
+        // T-002 waits for T-001, and T-003 waits for T-002; T-004 has no chain.
+        let text = "### T-001 · Light the lamp\n- status: open\n\
+            ### T-002 · Trim the wick\n- status: open\n- depends: T-001\n\
+            ### T-003 · Fill the oil\n- status: open\n- depends: T-002\n\
+            ### T-004 · Sweep the floor\n- status: open\n";
+        let doc = Document::parse_bytes(text.as_bytes()).unwrap();
+        let cfg = OpsConfig::default();
+        let now = DateTime::parse_from_rfc3339("2026-11-21T15:00:00+01:00").unwrap();
+        let page = crate::report::page::build(&doc, None, &cfg, now, "TODO.md");
+
+        assert_eq!(&page.chain_steps[..2], ["<b>this task</b>", "\u{2026}"]);
+        for entry in &page.tree.other[..3] {
+            assert!(entry.chain_code.is_some(), "{} has a chain", entry.id);
+        }
+        // T-004 waits for nothing and nothing waits for it.
+        assert_eq!(page.tree.other[3].chain_code, None);
+
+        let code = page.tree.other[1].chain_code.as_ref().unwrap();
+        let lines: Vec<Vec<&str>> = code
+            .before
+            .split(';')
+            .map(|line| {
+                line.split(',')
+                    .map(|pos| page.chain_steps[pos.parse::<usize>().unwrap()].as_str())
+                    .collect()
+            })
+            .collect();
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0][0].contains("<span class=\"cid\">T-001</span>"));
+        assert_eq!(lines[0][1], "<b>this task</b>");
+        assert_eq!(code.waits_for, ["T-001"]);
     }
 }
