@@ -207,4 +207,43 @@
       details.open = false;
     });
   });
+
+  /* Show chain (R-REPORT-7): each part of a chain is written once, in the template chain-steps. A chain part holds the positions of its parts in data-b and data-a (lines joined by ";", parts by ","), and the positions of its counts of paths not shown in data-bm and data-am. It is drawn the first time it is opened. */
+  var chainSteps = document.getElementById('chain-steps');
+  var stepItems = chainSteps ? chainSteps.content.children : [];
+
+  function chainGroup(label, lines, more) {
+    if (!lines) {
+      return '';
+    }
+    var out = '<p class="lbl">' + label + '</p>';
+    lines.split(';').forEach(function (line) {
+      var steps = line.split(',').map(function (n) {
+        return stepItems[Number(n)].innerHTML;
+      });
+      out += '<p class="chain-line">' + steps.join(' → ') + '</p>';
+    });
+    if (more !== null) {
+      out += '<p class="muted">' + stepItems[Number(more)].innerHTML + '</p>';
+    }
+    return out;
+  }
+
+  document.querySelectorAll('details.chain').forEach(function (part) {
+    part.addEventListener('toggle', function () {
+      if (!part.open || part.hasAttribute('data-drawn')) {
+        return;
+      }
+      part.setAttribute('data-drawn', '');
+      var noscript = part.querySelector('.chain-noscript');
+      if (noscript) {
+        noscript.remove();
+      }
+      part.insertAdjacentHTML(
+        'beforeend',
+        chainGroup('Before this task', part.getAttribute('data-b'), part.getAttribute('data-bm')) +
+          chainGroup('After this task', part.getAttribute('data-a'), part.getAttribute('data-am'))
+      );
+    });
+  });
 })();

@@ -146,6 +146,7 @@ details.chain{margin-top:6px}
 details.chain>summary{cursor:pointer; font-size:13px; color:var(--p-mfg)}
 .chain-line{margin:2px 0 6px; font-size:13px; line-height:1.6}
 .chain-line .cid{font-family:ui-monospace,Consolas,monospace; font-size:12px}
+.page.js .chain-noscript{display:none}
 .sr{position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); white-space:nowrap}
 .arch-label{margin:14px 0 8px; font-size:13px; font-weight:600; color:var(--p-mfg)}
 
