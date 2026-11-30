@@ -1960,6 +1960,251 @@ whether agents follow the rules and whether the guards are tested.
 - note (2026-11-28, claude-main): added
 - note (2026-11-28, claude-main): done — 1.2.0 is released: CI on main was green, the tag v1.2.0 published todo.exe and the Linux program with checksums, and todo 1.2.0 is installed on this PC
 
+## v1.3: a smaller status page
+
+From GitHub issue 1 (2026-11-30): the status page of a project with many dependencies was 2.6 MB,
+70% of it the Show chain parts, because each step was written again in every chain that holds it.
+Each step is now written once for the page, and a chain is drawn when it is opened.
+
+### T-277 · The status page writes each step of a chain once
+- status: open
+- owner: —
+- type: milestone
+- goal: report --html writes each step of a chain once for the whole page and draws a task's chain when it is opened, with the same lines as before; the dossier project's page (558 tasks, 2.6 MB on 2026-11-30) is under 1 MB, and a page whose chains repeat the same steps grows with the number of different steps, not with the number of paths
+- why: GitHub issue 1: on the dossier project's page the Show chain parts are 1.8 MB of 2.6 MB, because its 431 different steps are written 10,026 times
+- summary: Makes the status page much smaller for projects where many tasks wait for each other, by writing each task of a chain only once. Opening a chain still shows the same lines as before.
+- note (2026-11-30, claude-main): added
+
+### T-278 · Requirements: each step of a chain is written once and the chain is drawn when opened
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: docs · area: report
+- milestone: T-277
+- why: the requirement says the chain needs no script; the new page draws it with the script, so the requirement and the help text must say so before the code changes
+- summary: Updates the written rules of the status page: each task in a chain is written once, and the page draws a chain when it is opened. Without scripts the chain names the tasks right before and after.
+- files: docs/requirements.md, src/cli/report.rs
+- read: docs/requirements.md, src/cli/report.rs
+- steps:
+  1. Read R-REPORT-6 and R-REPORT-7 in docs/requirements.md (search for "R-REPORT-7 COULD"), the release list in section 11 (search for "- **v1.2** — decided"), line 3 of the file, and the `details` text of the report command in src/cli/report.rs (the long string near line 34). Change nothing else in either file. Keep every requirement ID as it is, and wrap changed lines of docs/requirements.md at 100 characters with the indent of the bullet they belong to.
+  2. In R-REPORT-7, first sub-bullet ("It is a closed part "Show chain" ..."), replace the sentence `It needs no script.` with: `From v1.3 each step is written once for the whole page, in a list of steps that the page's inline script (R-REPORT-6) reads; a task's part holds only the positions of its steps in that list, and the script draws its lines the first time the part is opened, so a page with many dependencies stays small. The lines drawn are the ones described below. Without scripts the opened part says that the full chain needs scripts and names, by ID, the entries the task waits for and the entries that wait for it.`
+  3. In R-REPORT-7, sub-bullet "Both files are searched: ...", after its last sentence (ending "on the 5,000-entry file.") add: `A step is written once however many paths hold it, so the page grows with the number of different steps, not with the number of paths.`
+  4. In R-REPORT-7, sub-bullet "Unit tests cover ...", replace its final "." with: `; and a test checks that the positions of each part, looked up in the list of steps as the script does, give these lines.`
+  5. In R-REPORT-6, sub-bullet "It is one small inline script that names no address and loads nothing.", after that first sentence add: `From v1.3 it also draws a task's chain when the chain is opened (R-REPORT-7).`
+  6. In section 11, after the whole bullet that starts `- **v1.2** — decided by the planner on 2026-11-27` (it ends with "The format stays version 3."), add a new bullet: `- **v1.3** — decided by the planner on 2026-11-30 under the owner's delegation, from GitHub issue 1 (the status page of a project with 558 tasks was 2.6 MB, 70% of it chains): each step of a chain is written once for the page and a chain is drawn when it is opened (R-REPORT-7, R-REPORT-6). The format stays version 3.`
+  7. On line 3 of docs/requirements.md, change `v1.2 added 2026-11-27.` to `v1.2 added 2026-11-27; v1.3 added 2026-11-30.` and rewrap lines 3 and 4 so that no line is longer than 100 characters.
+  8. In src/cli/report.rs, in the `details` string, replace the sentence `A task's details end with a closed part Show chain, which lists the tasks it waits for and the tasks that wait for it, when it has any.` with `A task's details end with a closed part Show chain, which lists the paths of tasks it waits for and of tasks that wait for it, when it has any; each step is written once for the page and the script draws the chain when it is opened, and without scripts the part names the tasks it waits for and the tasks that wait for it.` Change nothing else in that file.
+  9. If the dossier guard refuses your first edit of a file with a list of entries, read them and make the same edit again.
+  10. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command.
+  11. Commit only docs/requirements.md and src/cli/report.rs, with a message that starts with the task ID.
+- accept: R-REPORT-7 says each step is written once for the page, the script draws a chain when it is opened, and without scripts the part names the entries before and after by ID; R-REPORT-6 names the drawing; section 11 has the v1.3 bullet and line 3 the v1.3 date; the help text of report says the same; no requirement ID changed; fmt, clippy and the verify command pass
+- verify: cargo test --all-features --test cmd_report
+- reqs: R-REPORT-7, R-REPORT-6
+- note (2026-11-30, claude-main): added
+
+### T-279 · The page's data holds each step once and each chain as positions
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: report
+- milestone: T-277
+- goal: the page's data holds a table with each step of the chains once and every task's chain as positions in it, and the page's HTML is unchanged
+- why: the page writes every step again in each chain that holds it (10,026 steps for 431 different ones on the dossier page); a table that holds each step once, and positions for each chain, is what the page and the script need
+- summary: Prepares the status page to write each task of a chain only once, in one shared list, with each chain keeping just the positions in that list. The page itself does not change yet.
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+- note (2026-11-30, claude-main): split into T-283, T-284
+
+### T-283 · A table that holds each step of the chains once, and a chain as positions in it
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-279
+- why: the page writes every step again in each chain that holds it (10,026 steps for 431 different ones on the dossier page); a table with each step once, and positions for each chain, is what the page and the script need
+- summary: Adds a shared list that holds each task of the chains once, and a way to write a chain as positions in that list. The page itself does not change yet.
+- files: src/report/page/chain.rs, src/report/page/chain_html.rs
+- read: docs/requirements.md, src/report/page/chain.rs, src/report/page/chain_html.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md. Read src/report/page/chain.rs (the struct `Chain`, `ChainIndex::chain_of`, `neighbors` and the test helper `index_of`) and all of src/report/page/chain_html.rs. This task changes no output of the page: `push_chain` stays and is still used by the page; later tasks switch the page over.
+  2. In src/report/page/chain.rs add two fields to `Chain`, after `more_after`: `pub waits_for: Vec<String>` (doc comment: the IDs that the task's `depends` name, in the order written; the part shows them without scripts, R-REPORT-7) and `pub waited_by: Vec<String>` (doc comment: the IDs of the entries whose `depends` name the task, in file order). In `chain_of` set `waits_for: node.depends.clone()` and `waited_by: self.neighbors(id, Direction::After).to_vec()`. In the tests module of chain_html.rs, add `waits_for: Vec::new(), waited_by: Vec::new()` to the helper `chain`. Add a test to the tests module of chain.rs: with `index_of` on three open tasks where T-002 has `- depends: T-001` and T-003 has `- depends: T-002` (copy the lines of the test `a_straight_chain_gives_one_path_each_way`), `chain_of("T-002")` has `waits_for == ["T-001"]` and `waited_by == ["T-003"]`.
+  3. In src/report/page/chain_html.rs, without changing what any function writes: (a) move the part of `push_line` that builds `parts` into a new `fn line_parts(path: &Path, group: Group) -> Vec<String>` that returns `parts`, and let `push_line` call it and write the same line as now; (b) move the text of `push_more` into a new `fn more_text(more: usize) -> Option<String>` that returns `None` for 0 and the text without the `<p>` otherwise, and let `push_more` write `<p class="muted">{text}</p>` and a newline when it is `Some`. Run `cargo test --all-features --lib report::page` now: every test must pass unchanged.
+  4. In chain_html.rs add `use std::collections::HashMap;` and a public struct `StepTable` with private fields `items: Vec<String>` and `positions: HashMap<String, usize>`, deriving Debug, Clone, PartialEq, Eq. Doc comment: every part of the page's chains, each written once (R-REPORT-7); position 0 is "this task" and position 1 the ellipsis, so every table starts the same. Methods: `#[must_use] pub fn new() -> Self`, which makes an empty table and then calls `position("<b>this task</b>")` and `position(ELLIPSIS)`; `pub fn position(&mut self, html: &str) -> usize`, which returns the position of `html` when it is already in `positions`, and otherwise pushes it to `items`, records its position and returns it; `#[must_use] pub fn items(&self) -> &[String]`. Add `impl Default for StepTable` whose `default` returns `Self::new()`.
+  5. In chain_html.rs add a public struct `ChainCode`, deriving Debug, Clone, PartialEq, Eq, Default, with public fields: `before: String` (the lines before the task: for each line the positions of its parts in the table joined by ",", and the lines joined by ";"; empty when the group has no line), `more_before: Option<usize>` (the position of the text of the paths not shown before the task, such as "and 3 more paths"), `after: String` and `more_after: Option<usize>` (the same for the group after the task), `waits_for: Vec<String>` and `waited_by: Vec<String>` (copied from the chain). Give each field a doc comment.
+  6. In chain_html.rs add `pub fn encode_chain(chain: &Chain, table: &mut StepTable) -> ChainCode`. For the group before the task: when `chain.before` is empty, `before` is empty and `more_before` is `None`; otherwise each path becomes `line_parts(path, Group::Before)` with every part replaced by `table.position(part)` written as a number, joined by ","; the lines are joined by ";"; and `more_before` is `more_text(chain.more_before)` passed through `table.position`. Do the same for the group after the task with `Group::After`. Copy `waits_for` and `waited_by`.
+  7. In chain_html.rs add `pub fn push_chain_part(h: &mut String, code: &ChainCode)`, which writes: `<details class="chain"` then ` data-b="{before}"` when `before` is not empty, ` data-bm="{n}"` when `more_before` is `Some(n)`, ` data-a="{after}"` when `after` is not empty, ` data-am="{n}"` when `more_after` is `Some(n)`, then `><summary>Show chain</summary>` and a newline; then `<p class="muted chain-noscript">The full chain needs scripts.`, then, when `waits_for` is not empty, ` Waits for: ` and its IDs, each as `<span class="cid">{escape(id)}</span>`, joined by ", ", and "."; then, when `waited_by` is not empty, ` Waited for by: ` and its IDs in the same way, and "."; then `</p>` and a newline; then `</details>` and a newline. Doc comment: the closed part "Show chain" of R-REPORT-7 as the page writes it; the script draws its lines from the positions when it is opened.
+  8. In the tests module of chain_html.rs add a function `draw(code: &ChainCode, table: &StepTable) -> String` that does what the page's script will do: it starts with `<details class="chain"><summary>Show chain</summary>` and a newline; for the group before the task (label "Before this task", `code.before`, `code.more_before`) and then the group after it (label "After this task", `code.after`, `code.more_after`) it writes nothing when the lines are empty, and otherwise `<p class="lbl">{label}</p>` and a newline, then for each line of `lines.split(';')` a `<p class="chain-line">` with the table items at the positions of `line.split(',')` joined by `ARROW`, `</p>` and a newline, and when the group has `Some(n)` more, `<p class="muted">{items[n]}</p>` and a newline; it ends with `</details>` and a newline. Change the helper `html_of` to build `StepTable::new()`, call `encode_chain` and return `draw(&code, &table)`. Every existing test must still pass with its expected text unchanged: that shows the positions give the same lines as before.
+  9. Add these tests to chain_html.rs: (1) a new table's items are `["<b>this task</b>", "\u{2026}"]`; (2) a step that is in two lines of one chain and in a second chain, encoded with one table, is in `table.items()` once, and both codes use the same position for it; (3) `push_chain_part` of a code with `before = "2,0"`, no more, `after` empty, `waits_for = ["T-001"]` and `waited_by` empty writes exactly `<details class="chain" data-b="2,0"><summary>Show chain</summary>` + newline + `<p class="muted chain-noscript">The full chain needs scripts. Waits for: <span class="cid">T-001</span>.</p>` + newline + `</details>` + newline; (4) a chain with `more_before = 3` gives a `more_before` position whose item is "and 3 more paths"; (5) an ID with `<` in `waited_by` is escaped in the part.
+  10. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features. The page's HTML must not change, so the snapshot test of tests/cmd_report.rs must pass without updating it.
+  11. Commit only src/report/page/chain.rs and src/report/page/chain_html.rs, with a message that starts with the task ID.
+- accept: StepTable holds each part once and starts with this task and the ellipsis; encode_chain gives positions that, drawn as the script will draw them, give exactly the lines of every existing chain test; push_chain_part writes the data attributes and the sentence for a page without scripts; Chain carries waits_for and waited_by; the page's HTML is unchanged; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --lib report::page
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
+### T-284 · The page's data holds the table of steps and each task's chain as positions
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-279
+- why: the page writer needs the table and the positions of every task with a chain, in both trees, before it can write them
+- summary: Fills the shared list of chain steps and each task's positions when the status page is built. The page itself does not change yet.
+- depends: T-283
+- files: src/report/page/entry.rs, src/report/page/mod.rs, src/report/page/chain_html.rs
+- read: docs/requirements.md, src/report/page/chain.rs, src/report/page/chain_html.rs, src/report/page/entry.rs, src/report/page/mod.rs, src/report/page/tree.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md. Read in src/report/page/chain_html.rs `StepTable`, `ChainCode` and `encode_chain` (the task before this one added them); `fill_chains` and the test `fill_chains_sets_the_chain_of_every_task_of_both_trees` in src/report/page/chain.rs; the structs `Tree` and `MilestoneView` in src/report/page/tree.rs; the struct `EntryView` and the function `entry_view` in src/report/page/entry.rs; and `PageData` and `build` in src/report/page/mod.rs. This task changes no output of the page.
+  2. In src/report/page/entry.rs add to `EntryView`, after `chain`, the field `pub chain_code: Option<super::chain_html::ChainCode>` with the doc comment: the chain as positions in the page's table of steps (R-REPORT-7); set by `chain_html::encode_chains`, `None` in `entry_view`. In `entry_view` add `chain_code: None`.
+  3. In src/report/page/chain_html.rs add `pub fn encode_chains(tree: &mut Tree, table: &mut StepTable)` (import `Tree` and `MilestoneView` from `super::tree`) with a doc comment, which walks the tree in the order `chain::fill_chains` does: the entries of `tree.other`, then for each milestone of `tree.milestones` its `tasks` and then, the same way, its `milestones`; for each entry whose `chain` is `Some(chain)` it sets `entry.chain_code = Some(encode_chain(chain, table))`.
+  4. In src/report/page/mod.rs add to `PageData` the field `pub chain_steps: Vec<String>` with the doc comment: every part of the chains, each once, in the order of their positions (R-REPORT-7). In `build`, after the two `chain::fill_chains` calls, add `let mut table = chain_html::StepTable::new();`, then `chain_html::encode_chains(&mut tree, &mut table);`, then the same for the archive tree inside `if let Some(earlier) = earlier.as_mut() { chain_html::encode_chains(&mut earlier.tree, &mut table); }`, and set `chain_steps: table.items().to_vec()` in the `PageData` it returns. The tree of TODO.md is encoded first.
+  5. Add a test to the tests module of chain_html.rs. Build the documents, the configuration and the clock as the test `fill_chains_sets_the_chain_of_every_task_of_both_trees` in chain.rs does, with three open tasks where T-002 has `- depends: T-001` and T-003 has `- depends: T-002`, and call `crate::report::page::build(&doc, None, &cfg, now, "TODO.md")`. Assert: `chain_steps` starts with `<b>this task</b>` and the ellipsis; each of the three entries in `page.tree.other` has `chain_code` set; T-002's `before`, split by ';' and ',' and looked up in `chain_steps`, gives one line whose parts are a part holding `<span class="cid">T-001</span>` and then `<b>this task</b>`; and its `waits_for` is `["T-001"]`. Add a second check that an entry without a chain has no `chain_code` (a fourth open task with no `depends` that nothing names).
+  6. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features. The page's HTML must not change, so the snapshot test of tests/cmd_report.rs must pass without updating it.
+  7. Commit only src/report/page/entry.rs, src/report/page/mod.rs and src/report/page/chain_html.rs, with a message that starts with the task ID.
+- accept: build sets chain_code on every task with a chain in the tree of TODO.md and of the archive, and none on a task without one; PageData.chain_steps holds the table, starting with this task and the ellipsis; T-002's positions in the test give the line T-001 then this task; the page's HTML is unchanged; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --lib report::page
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
+### T-280 · The page writes each step once and draws a chain when it is opened
+- status: open
+- owner: —
+- priority: P2 · type: milestone · area: report
+- milestone: T-277
+- goal: the page writes each step of the chains once, in a template, and each chain part holds only positions that the script draws as lines the first time the part is opened; without scripts an opened part names the entries before and after the task
+- why: with the table and the positions in place, the page can stop writing every step again in each chain: this is the change that makes the page small
+- summary: Switches the status page over: each task of a chain is written once, and a chain's lines appear when you open it. Without scripts, an opened chain names the tasks right before and after.
+- depends: T-279
+- reqs: R-REPORT-7, R-REPORT-6
+- note (2026-11-30, claude-main): added
+- note (2026-11-30, claude-main): split into T-285, T-286, T-287, T-288
+
+### T-285 · The page writes the steps of the chains once, in a template
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-280
+- why: the script needs one place on the page where each step is written once; a template is never shown, also without scripts
+- summary: The status page gets one hidden list that holds each task of the chains once, for the page's script to read.
+- files: src/report/page/html.rs, tests/cmd_report.rs, tests/snapshots/cmd_report__report_html.snap
+- read: docs/requirements.md, src/report/page/html.rs, src/report/page/mod.rs, tests/cmd_report.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md. Read `render` in src/report/page/html.rs, the field `chain_steps` of `PageData` in src/report/page/mod.rs, and in tests/cmd_report.rs the helpers `fixture_report` and `item_of` and the tests `a_task_with_dependencies_shows_its_chain` and `report_html_matches_snapshot_with_a_fixed_clock`. The chain parts of the page stay as they are in this task; only the template is added.
+  2. In src/report/page/html.rs, in `render`, replace `h.push_str("</div>\n<script>\n");` with `h.push_str("</div>\n");`, then a call `push_chain_steps(&mut h, &page.chain_steps);`, then `h.push_str("<script>\n");`. Add `fn push_chain_steps(h: &mut String, steps: &[String])` with the doc comment: every part of the page's chains, once, in a `template` that the script reads when a chain is opened (R-REPORT-7); a template is never shown, also without scripts. It writes `<template id="chain-steps">`, then for each step `<div>` + the step + `</div>` (the steps are already escaped HTML; write them as they are), then `</template>` and a newline. It writes the template on every page, also when no task has a chain.
+  3. In tests/cmd_report.rs add a test `the_page_writes_the_parts_of_the_chains_once_in_a_template`: with `fixture_report`, the page has exactly one `<template id="chain-steps">`; it starts with `<template id="chain-steps"><div><b>this task</b></div><div>\u{2026}</div>`; it comes after the page's last `</div>` before the script and right before `<script>` (`in_order` or positions); and the text between `<template id="chain-steps">` and `</template>` holds `<span class="cid">T-004</span>` exactly once (T-005 waits for T-004 in the fixture).
+  4. Update the snapshot: in PowerShell run `$env:INSTA_UPDATE = 'always'; cargo test --all-features --test cmd_report; Remove-Item Env:INSTA_UPDATE`. Read `git diff tests/snapshots/cmd_report__report_html.snap`: only the new template line may differ. If anything else differs, give the task back with what differs.
+  5. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features.
+  6. Commit only src/report/page/html.rs, tests/cmd_report.rs and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
+- accept: every page has one template#chain-steps right before the script, starting with this task and the ellipsis, holding each step once; the snapshot differs only in the template line; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --test cmd_report
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
+### T-286 · The page's script draws a chain the first time it is opened
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-280
+- why: a chain part will hold only positions; the script turns them into the lines of R-REPORT-7 when a person opens it
+- summary: The status page's small script draws a chain's lines when you open it, from the hidden list of tasks.
+- depends: T-285
+- files: src/report/page/script.js, src/report/page/style.css, tests/snapshots/cmd_report__report_html.snap
+- read: docs/requirements.md, src/report/page/script.js, src/report/page/style.css, src/report/page/chain_html.rs, tests/cmd_report.rs
+- steps:
+  1. Read R-REPORT-6 and R-REPORT-7 in docs/requirements.md. Read all of src/report/page/script.js, the `details.chain` rules in src/report/page/style.css, `push_chain_part` in src/report/page/chain_html.rs (the data attributes `data-b`, `data-bm`, `data-a`, `data-am` and the paragraph `chain-noscript` that a chain part will have), and the test `the_page_has_one_inline_script_that_names_no_address_and_makes_no_network_call` in tests/cmd_report.rs. The page does not write those attributes yet, so in this task the new code finds no part to draw; the task after this one switches the parts over.
+  2. In src/report/page/script.js, before the last line `})();`, add this block, indented by two spaces like the rest of the function: a comment `/* Show chain (R-REPORT-7): each part of a chain is written once, in the template chain-steps. A chain part holds the positions of its parts in data-b and data-a (lines joined by ";", parts by ","), and the positions of its counts of paths not shown in data-bm and data-am. It is drawn the first time it is opened. */`; then `var chainSteps = document.getElementById('chain-steps');` and `var stepItems = chainSteps ? chainSteps.content.children : [];`.
+  3. Still in that block, add a function `chainGroup(label, lines, more)` that returns '' when `lines` is null or empty. Otherwise it sets `var out = '<p class="lbl">' + label + '</p>';`, and for each `line` of `lines.split(';')` it adds `'<p class="chain-line">'` + the `innerHTML` of `stepItems[Number(n)]` for each `n` of `line.split(',')`, joined by `' → '`, + `'</p>'`; when `more` is not null it adds `'<p class="muted">' + stepItems[Number(more)].innerHTML + '</p>'`; it returns `out`.
+  4. Still in that block, add `document.querySelectorAll('details.chain').forEach(function (part) { ... });` that adds to each part a `'toggle'` listener. The listener returns when `!part.open` or when `part.hasAttribute('data-drawn')`. Otherwise it calls `part.setAttribute('data-drawn', '')`, removes the element `part.querySelector('.chain-noscript')` when there is one, and calls `part.insertAdjacentHTML('beforeend', chainGroup('Before this task', part.getAttribute('data-b'), part.getAttribute('data-bm')) + chainGroup('After this task', part.getAttribute('data-a'), part.getAttribute('data-am')));`.
+  5. Use `var` and `function`, as the rest of the script does. The script must not contain the texts "//", "http", "import", "fetch", "XMLHttpRequest", "WebSocket", "sendBeacon", "eval(" or "document.write" (a test checks them): write the comment with /* */ only.
+  6. In src/report/page/style.css, after the line that starts `.chain-line .cid{`, add the line `.page.js .chain-noscript{display:none}`.
+  7. Update the snapshot: in PowerShell run `$env:INSTA_UPDATE = 'always'; cargo test --all-features --test cmd_report; Remove-Item Env:INSTA_UPDATE`. Read `git diff tests/snapshots/cmd_report__report_html.snap`: only the new block of the script and the new line of the stylesheet may differ. If anything else differs, give the task back with what differs.
+  8. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features.
+  9. Commit only src/report/page/script.js, src/report/page/style.css and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
+- accept: the script draws a chain part's lines from data-b, data-bm, data-a and data-am on its first opening, removes the sentence for a page without scripts, and still names no address and calls no network function; the stylesheet hides that sentence when the page has scripts; the snapshot differs only in the script block and one style line; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --test cmd_report
+- reqs: R-REPORT-7, R-REPORT-6
+- note (2026-11-30, claude-main): added
+
+### T-287 · Each chain part holds the positions of its steps instead of its drawn lines
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-280
+- why: this is the change that makes the page small: the steps are no longer written again in every chain
+- summary: Switches the status page over: a chain now holds only positions in the shared list, and its lines appear when you open it.
+- depends: T-286
+- files: src/report/page/tree_html.rs, tests/cmd_report.rs, tests/snapshots/cmd_report__report_html.snap
+- read: docs/requirements.md, src/report/page/tree_html.rs, src/report/page/chain_html.rs, src/report/page/script.js, tests/cmd_report.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md. Read `push_details` in src/report/page/tree_html.rs; `push_chain_part` and `ChainCode` in src/report/page/chain_html.rs; the new block at the end of src/report/page/script.js; and in tests/cmd_report.rs the helpers `fixture_report`, `item_of` and `in_order`, and the tests `a_task_with_dependencies_shows_its_chain`, `the_page_writes_the_parts_of_the_chains_once_in_a_template` and `the_page_has_one_inline_script_that_names_no_address_and_makes_no_network_call`.
+  2. In src/report/page/tree_html.rs, in `push_details`, replace `if let Some(chain) = &entry.chain { super::chain_html::push_chain(&mut body, chain); }` with `if let Some(code) = &entry.chain_code { super::chain_html::push_chain_part(&mut body, code); }`. In the doc comment of `push_details`, after "Show chain" of R-REPORT-7, say that the part holds the positions of its steps and the script draws it when it is opened. Change nothing else in the file.
+  3. In tests/cmd_report.rs change `a_task_with_dependencies_shows_its_chain`: keep the check of T-016; the item of T-005 holds, in order (with `in_order`): `<details class="tech">`, `<details class="chain" data-b="`, `<summary>Show chain</summary>`, `The full chain needs scripts. Waits for: <span class="cid">T-004</span>.`, `</details>\n</div></details></li>\n`; and it no longer holds `<p class="chain-line">`.
+  4. In the same test, decode the chain of T-005 as the script does: take the value of `data-b="..."` in the item of T-005; take the items of the template, which are the text between `<template id="chain-steps"><div>` and `</div></template>` split by `</div><div>`; look up each position of each line (lines split by ';', positions by ','); assert that one line has a part holding `<span class="cid">T-004</span>` and ends with the part `<b>this task</b>`. Put the reading of an attribute's value and of the template's items in two small helpers next to `item_of`, with a doc comment each.
+  5. In tests/cmd_report.rs add a test `the_script_draws_a_chain_when_it_is_opened`: with `fixture_report`, the script (the text between `<script>\n` and `</script>`, taken as the test `the_page_has_one_inline_script_that_names_no_address_and_makes_no_network_call` takes it) contains `getElementById('chain-steps')`, `addEventListener('toggle'`, `data-drawn` and `.chain-noscript`.
+  6. Update the snapshot: in PowerShell run `$env:INSTA_UPDATE = 'always'; cargo test --all-features --test cmd_report; Remove-Item Env:INSTA_UPDATE`. Read `git diff tests/snapshots/cmd_report__report_html.snap`: only the `details.chain` parts may differ (data attributes and the sentence for a page without scripts instead of the drawn lines). If anything else differs, give the task back with what differs.
+  7. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features.
+  8. Commit only src/report/page/tree_html.rs, tests/cmd_report.rs and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
+- accept: a task's chain part holds data attributes and the sentence for a page without scripts and no drawn line; the positions of T-005 in the fixture, looked up in the template, give a line with T-004 that ends with this task; a test checks that the script draws a chain when it is opened; the snapshot differs only in the chain parts; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --test cmd_report
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
+### T-288 · Remove the old writer of drawn chain lines
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: chore · area: report
+- milestone: T-280
+- why: after the switch nothing calls the old writer; dead code would mislead the next reader
+- summary: Removes the old code that wrote each chain's lines in full, which the status page no longer uses.
+- depends: T-287
+- files: src/report/page/chain_html.rs
+- read: docs/requirements.md, src/report/page/chain_html.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md and all of src/report/page/chain_html.rs. Search the code for `push_chain(`, `push_line(` and `push_more(` within src/report/page/chain_html.rs and for `chain_html::push_chain(` in src: since the page writes chain parts with `push_chain_part`, nothing outside chain_html.rs calls `push_chain` any more. If something still does, give the task back with where.
+  2. In src/report/page/chain_html.rs delete the functions `push_chain`, `push_line` and `push_more`. Keep `line_parts`, `more_text`, `StepTable`, `ChainCode`, `encode_chain`, `encode_chains`, `push_chain_part`, the test helper `draw` and every test.
+  3. Rewrite the module doc comment (the //! lines at the top of chain_html.rs) to say: `encode_chain` turns the chain of one task into positions in the page's `StepTable`, which holds each part once (R-REPORT-7); `push_chain_part` writes the closed `details.chain` with the positions as `data-b`, `data-bm`, `data-a` and `data-am`, and a sentence for a page without scripts; the page writes the table once in `template#chain-steps`, and the page's script draws the lines in the markup of docs/report-mockup.html when the part is first opened; every text from the file is escaped with `escape`, and titles also go through `inline_code`.
+  4. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and the verify command, then the whole suite once: cargo test --all-features. The page's HTML must not change, so the snapshot test of tests/cmd_report.rs must pass without updating it.
+  5. Commit only src/report/page/chain_html.rs, with a message that starts with the task ID.
+- accept: push_chain, push_line and push_more are gone; the module comment describes the table, the positions and the drawing; the page's HTML is unchanged; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --lib report::page
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
+### T-281 · A test keeps the page small when many tasks wait for each other
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: test · area: report
+- milestone: T-277
+- why: the dossier project showed the problem only on a real list with many dependencies, and the 5,000-entry performance file has too few to show it; a test with a dense ladder of dependencies keeps the size from coming back
+- summary: Adds a test with sixty tasks that each wait for the two before them, and checks that the status page stays small and each task is written once.
+- depends: T-287
+- files: tests/cmd_report.rs
+- read: docs/requirements.md, tests/cmd_report.rs, tests/common/mod.rs
+- steps:
+  1. Read R-REPORT-7 in docs/requirements.md (the sentence that the page grows with the number of different steps). In tests/cmd_report.rs read the constants `FIXTURE_MARKER` and `NOW`, the helpers `report`, `default_html` and `item_of`, the test that builds a project with `setup_proj` from a text in the test (search for `# Plain check`), and the test `a_task_with_dependencies_shows_its_chain`, which decodes a chain from the template `chain-steps`.
+  2. Add a test `a_page_with_many_dependencies_writes_each_step_once` to tests/cmd_report.rs. Build the text of TODO.md in the test: start with `{FIXTURE_MARKER}<!-- todo-format: 2 -->\n# Ladder\n\n## Now\n\n`, as the test `# Plain check` does; then for k from 1 to 60 add `### T-{k:03} · Rung {k:03} of the ladder\n- status: open\n- owner: —\n`, and in that same entry `- depends: T-001\n` when k is 2, and `- depends: T-{k-1:03}, T-{k-2:03}\n` when k is 3 or more. Each task waits for the two before it, so the number of paths grows very fast and every chain holds the same steps many times.
+  3. In the test, write the project with `setup_proj`, run `report(&home, &work, &[])`, assert that it exits with 0 (print `stderr_text` on failure), and read the page with `default_html`.
+  4. Assert that the page is smaller than 250,000 bytes, with the size in the message. Before this milestone the same page was far larger, because every chain wrote each of its up to 20 lines of up to 12 steps in full.
+  5. Assert that the title `Rung 030 of the ladder` is on the page at most twice: once in the tree and once in the template `chain-steps`. If it is there more often, find where, and give the task back with that place in the note instead of raising the limit.
+  6. Assert that the chain of T-030 is cut as R-REPORT-7 says: in `item_of(&html, "T-030")`, the value of `data-b` has 10 lines (10 parts when split by ';'), and the item has a `data-bm` whose position, looked up in the items of the template as the test `a_task_with_dependencies_shows_its_chain` does it, is the text `and more than 100 more paths`. Write a small helper for reading an attribute's value from an item and for the items of the template if that test does not have one you can call; then use it in both tests.
+  7. Run the verify command and write the page size the test printed or measured into the note of todo done.
+  8. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and then the whole suite once: cargo test --all-features.
+  9. Commit only tests/cmd_report.rs, with a message that starts with the task ID.
+- accept: a test builds sixty tasks that each wait for the two before them; its page is under 250,000 bytes, the title of one task is on it at most twice, and the chain of T-030 has 10 lines and the count "and more than 100 more paths"; the done note gives the page size; fmt, clippy and the whole suite pass
+- verify: cargo test --all-features --test cmd_report
+- reqs: R-REPORT-7, NFR-3
+- note (2026-11-30, claude-main): added
+
+### T-282 · Release 1.3.0
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: release
+- milestone: T-277
+- why: GitHub issue 1 is fixed only for its reporter when the smaller page is in a released todo.exe
+- summary: Version 1.3.0 is released with the smaller status page, after the owner has looked at a few chains in a browser.
+- final: a release needs the owner's look at the page in a browser, the owner's push and a judgement on CI; it is the planner's own work
+- depends: T-281, T-280
+- files: Cargo.toml, Cargo.lock, CHANGELOG.md
+- accept: the owner opened the dossier project's page built with the new todo.exe in a browser, opened a few chains and saw the same lines as before, and the page is under 1 MB; Cargo.toml is 1.3.0; CHANGELOG.md has the 1.3.0 entry; all checks pass on Windows and in WSL Fedora; CI on main is green; the tag v1.3.0 has published todo.exe and todo-linux-x86_64 with their checksums; todo 1.3.0 is installed and todo check is clean; GitHub issue 1 is closed with a comment that names the release
+- reqs: R-REPORT-7
+- note (2026-11-30, claude-main): added
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
