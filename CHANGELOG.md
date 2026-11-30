@@ -4,6 +4,24 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-30
+
+A smaller status page (GitHub issue 1): the page of a project with 558 tasks was 2.6 MB, 70% of it
+chains. The file format stays version 3; nothing changes for agents.
+
+### Changed
+
+- `report --html` writes each step of the chains once for the whole page, in a template, and a
+  task's chain part holds only the positions of its steps. The page's script draws the lines the
+  first time the part is opened, with the same lines as before; a page grows with the number of
+  different steps, not with the number of paths (`R-REPORT-7`, `R-REPORT-6`, T-283 to T-288).
+- Without scripts, an opened chain names by ID the tasks the task waits for and the tasks that wait
+  for it, instead of drawing the lines (`R-REPORT-7`).
+
+### For contributors
+
+- A test with sixty tasks that each wait for the two before them keeps the page small (T-281).
+
 ## [1.2.0] - 2026-11-28
 
 A done that holds what was checked. `done --commit` now proves that the recorded commit is the one
