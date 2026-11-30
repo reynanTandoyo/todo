@@ -7,6 +7,7 @@
 //! readers and print. Every text from the file is escaped with [`escape`]; titles also go through
 //! [`inline_code`], as the titles of the rest of the page do. The part needs no script.
 
+use std::collections::HashMap;
 use std::fmt::Write as _;
 
 use super::chain::{Chain, MAX_COUNTED, Path, PathEnd, Step, StepState};
@@ -54,6 +55,15 @@ pub fn push_chain(h: &mut String, chain: &Chain) {
 /// and a line after the task from the task to its far end. A cut path is marked with "…" at the far
 /// end of its line, and a loop with "… back to" at the end of its steps.
 fn push_line(h: &mut String, path: &Path, group: Group) {
+    let _ = writeln!(
+        h,
+        "<p class=\"chain-line\">{}</p>",
+        line_parts(path, group).join(ARROW)
+    );
+}
+
+/// The parts of one path's line, in the order they are read, before they are joined by the arrow.
+fn line_parts(path: &Path, group: Group) -> Vec<String> {
     let (loop_id, steps) = shown_steps(path, group);
     let mut parts: Vec<String> = Vec::new();
     match group {
@@ -78,7 +88,7 @@ fn push_line(h: &mut String, path: &Path, group: Group) {
             }
         }
     }
-    let _ = writeln!(h, "<p class=\"chain-line\">{}</p>", parts.join(ARROW));
+    parts
 }
 
 /// The steps of a path that are written as steps, and the ID of its loop when it ends in one.
@@ -150,16 +160,162 @@ const fn milestone_words(state: MilestoneState) -> &'static str {
     }
 }
 
-/// The count of paths not shown, after a group's lines: "and 1 more path", "and 3 more paths", or
-/// "and more than 100 more paths" from 101 on. Nothing for none.
+/// The count of paths not shown, after a group's lines (see [`more_text`]).
 fn push_more(h: &mut String, more: usize) {
-    let text = match more {
-        0 => return,
-        1 => "and 1 more path".to_string(),
-        n if n < MAX_COUNTED => format!("and {n} more paths"),
-        _ => format!("and more than {} more paths", MAX_COUNTED - 1),
-    };
-    let _ = writeln!(h, "<p class=\"muted\">{text}</p>");
+    if let Some(text) = more_text(more) {
+        let _ = writeln!(h, "<p class=\"muted\">{text}</p>");
+    }
+}
+
+/// The text of the count of paths not shown: "and 1 more path", "and 3 more paths", or "and more
+/// than 100 more paths" from 101 on. `None` for none.
+fn more_text(more: usize) -> Option<String> {
+    match more {
+        0 => None,
+        1 => Some("and 1 more path".to_string()),
+        n if n < MAX_COUNTED => Some(format!("and {n} more paths")),
+        _ => Some(format!("and more than {} more paths", MAX_COUNTED - 1)),
+    }
+}
+
+/// Every part of the page's chains, each written once (R-REPORT-7). Position 0 is "this task" and
+/// position 1 the ellipsis, so every table starts the same.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StepTable {
+    items: Vec<String>,
+    positions: HashMap<String, usize>,
+}
+
+impl StepTable {
+    /// An empty table, with "this task" at position 0 and the ellipsis at position 1.
+    #[must_use]
+    pub fn new() -> Self {
+        let mut table = Self {
+            items: Vec::new(),
+            positions: HashMap::new(),
+        };
+        table.position("<b>this task</b>");
+        table.position(ELLIPSIS);
+        table
+    }
+
+    /// The position of `html` in the table. A part that is not in it yet is added at the end.
+    pub fn position(&mut self, html: &str) -> usize {
+        if let Some(&pos) = self.positions.get(html) {
+            return pos;
+        }
+        let pos = self.items.len();
+        self.items.push(html.to_string());
+        self.positions.insert(html.to_string(), pos);
+        pos
+    }
+
+    /// The parts of the table, in position order.
+    #[must_use]
+    pub fn items(&self) -> &[String] {
+        &self.items
+    }
+}
+
+impl Default for StepTable {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// One task's chain as positions in a [`StepTable`]: what [`push_chain_part`] writes, and what the
+/// page's script draws from it when the part is opened.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct ChainCode {
+    /// The lines before the task: each line's table positions joined by ",", and the lines joined
+    /// by ";". Empty when the group has no line.
+    pub before: String,
+    /// The position of the count of paths not shown before the task, such as "and 3 more paths".
+    pub more_before: Option<usize>,
+    /// The lines after the task, written as `before` is.
+    pub after: String,
+    /// The position of the count of paths not shown after the task.
+    pub more_after: Option<usize>,
+    /// The IDs that the task waits for, in the order written.
+    pub waits_for: Vec<String>,
+    /// The IDs of the entries that wait for the task, in file order.
+    pub waited_by: Vec<String>,
+}
+
+/// Encodes the chain of one task with the positions of its parts in `table` (R-REPORT-7). Each part
+/// is added to the table once, however many lines hold it.
+pub fn encode_chain(chain: &Chain, table: &mut StepTable) -> ChainCode {
+    let (before, more_before) =
+        encode_group(&chain.before, chain.more_before, Group::Before, table);
+    let (after, more_after) = encode_group(&chain.after, chain.more_after, Group::After, table);
+    ChainCode {
+        before,
+        more_before,
+        after,
+        more_after,
+        waits_for: chain.waits_for.clone(),
+        waited_by: chain.waited_by.clone(),
+    }
+}
+
+/// The lines of one group as positions, and the position of its count of paths not shown. A group
+/// with no path has no lines and no count.
+fn encode_group(
+    paths: &[Path],
+    more: usize,
+    group: Group,
+    table: &mut StepTable,
+) -> (String, Option<usize>) {
+    if paths.is_empty() {
+        return (String::new(), None);
+    }
+    let mut lines = Vec::new();
+    for path in paths {
+        let mut positions = Vec::new();
+        for part in line_parts(path, group) {
+            positions.push(table.position(&part).to_string());
+        }
+        lines.push(positions.join(","));
+    }
+    let more_pos = more_text(more).map(|text| table.position(&text));
+    (lines.join(";"), more_pos)
+}
+
+/// Writes the closed part "Show chain" of a task as the page writes it (R-REPORT-7): the positions
+/// of its lines in data attributes, which the script draws when the part is opened, and the IDs
+/// that the task waits for and that wait for it, which show without scripts.
+pub fn push_chain_part(h: &mut String, code: &ChainCode) {
+    h.push_str("<details class=\"chain\"");
+    if !code.before.is_empty() {
+        let _ = write!(h, " data-b=\"{}\"", code.before);
+    }
+    if let Some(n) = code.more_before {
+        let _ = write!(h, " data-bm=\"{n}\"");
+    }
+    if !code.after.is_empty() {
+        let _ = write!(h, " data-a=\"{}\"", code.after);
+    }
+    if let Some(n) = code.more_after {
+        let _ = write!(h, " data-am=\"{n}\"");
+    }
+    h.push_str("><summary>Show chain</summary>\n");
+    h.push_str("<p class=\"muted chain-noscript\">The full chain needs scripts.");
+    push_ids(h, " Waits for: ", &code.waits_for);
+    push_ids(h, " Waited for by: ", &code.waited_by);
+    h.push_str("</p>\n</details>\n");
+}
+
+/// Writes `label`, the IDs as `span.cid` elements joined by ", ", and a closing ".", when there is
+/// any ID.
+fn push_ids(h: &mut String, label: &str, ids: &[String]) {
+    if ids.is_empty() {
+        return;
+    }
+    let spans: Vec<String> = ids
+        .iter()
+        .map(|id| format!("<span class=\"cid\">{}</span>", escape(id)))
+        .collect();
+    let _ = write!(h, "{label}{}.", spans.join(", "));
 }
 
 #[cfg(test)]
@@ -195,13 +351,46 @@ mod tests {
             more_before: 0,
             after,
             more_after: 0,
+            waits_for: Vec::new(),
+            waited_by: Vec::new(),
         }
     }
 
+    /// What the page's script draws when a closed chain part is opened (R-REPORT-7): the lines of
+    /// `code`, read back from the positions in `table`.
+    fn draw(code: &ChainCode, table: &StepTable) -> String {
+        use std::fmt::Write as _;
+
+        let items = table.items();
+        let mut out = String::from("<details class=\"chain\"><summary>Show chain</summary>\n");
+        let groups = [
+            ("Before this task", &code.before, code.more_before),
+            ("After this task", &code.after, code.more_after),
+        ];
+        for (label, lines, more) in groups {
+            if lines.is_empty() {
+                continue;
+            }
+            let _ = writeln!(out, "<p class=\"lbl\">{label}</p>");
+            for line in lines.split(';') {
+                let parts: Vec<&str> = line
+                    .split(',')
+                    .map(|pos| items[pos.parse::<usize>().unwrap()].as_str())
+                    .collect();
+                let _ = writeln!(out, "<p class=\"chain-line\">{}</p>", parts.join(ARROW));
+            }
+            if let Some(n) = more {
+                let _ = writeln!(out, "<p class=\"muted\">{}</p>", items[n]);
+            }
+        }
+        out.push_str("</details>\n");
+        out
+    }
+
     fn html_of(chain: &Chain) -> String {
-        let mut h = String::new();
-        push_chain(&mut h, chain);
-        h
+        let mut table = StepTable::new();
+        let code = encode_chain(chain, &mut table);
+        draw(&code, &table)
     }
 
     #[test]
@@ -428,5 +617,82 @@ mod tests {
         let coded = task("T-001", "Run `todo add` first", State::ToDo);
         let html = html_of(&chain(vec![path(vec![coded])], Vec::new()));
         assert!(html.contains("Run <code>todo add</code> first"));
+    }
+
+    #[test]
+    fn a_new_table_starts_with_this_task_and_the_ellipsis() {
+        let table = StepTable::new();
+        assert_eq!(table.items(), ["<b>this task</b>", "\u{2026}"]);
+    }
+
+    #[test]
+    fn a_step_in_several_lines_and_chains_is_in_the_table_once() {
+        let shared = || task("T-001", "Light the lamp", State::ToDo);
+        let first = chain(
+            vec![
+                path(vec![shared(), task("T-002", "Trim the wick", State::ToDo)]),
+                path(vec![shared(), task("T-003", "Fill the oil", State::ToDo)]),
+            ],
+            Vec::new(),
+        );
+        let second = chain(vec![path(vec![shared()])], Vec::new());
+        let mut table = StepTable::new();
+        let first_code = encode_chain(&first, &mut table);
+        let second_code = encode_chain(&second, &mut table);
+
+        let holding = table
+            .items()
+            .iter()
+            .filter(|item| item.contains("T-001"))
+            .count();
+        assert_eq!(holding, 1);
+        // This task, the ellipsis, T-001, T-002 and T-003.
+        assert_eq!(table.items().len(), 5);
+        assert_eq!(first_code.before, "2,3,0;2,4,0");
+        assert_eq!(second_code.before, "2,0");
+    }
+
+    #[test]
+    fn a_closed_part_with_positions_and_no_count_is_written_as_the_page_writes_it() {
+        let code = ChainCode {
+            before: "2,0".to_string(),
+            waits_for: vec!["T-001".to_string()],
+            ..ChainCode::default()
+        };
+        let mut h = String::new();
+        push_chain_part(&mut h, &code);
+        assert_eq!(
+            h,
+            concat!(
+                "<details class=\"chain\" data-b=\"2,0\"><summary>Show chain</summary>\n",
+                "<p class=\"muted chain-noscript\">The full chain needs scripts. Waits for: <span class=\"cid\">T-001</span>.</p>\n",
+                "</details>\n",
+            )
+        );
+    }
+
+    #[test]
+    fn a_count_of_paths_not_shown_is_a_table_part() {
+        let mut c = chain(
+            vec![path(vec![task("T-002", "Trim the wick", State::ToDo)])],
+            Vec::new(),
+        );
+        c.more_before = 3;
+        let mut table = StepTable::new();
+        let code = encode_chain(&c, &mut table);
+        let pos = code.more_before.unwrap();
+        assert_eq!(table.items()[pos].as_str(), "and 3 more paths");
+    }
+
+    #[test]
+    fn an_id_waited_for_by_is_escaped_in_the_part() {
+        let code = ChainCode {
+            waited_by: vec!["T-<9>".to_string()],
+            ..ChainCode::default()
+        };
+        let mut h = String::new();
+        push_chain_part(&mut h, &code);
+        assert!(h.contains(" Waited for by: <span class=\"cid\">T-&lt;9&gt;</span>."));
+        assert!(!h.contains("T-<9>"));
     }
 }

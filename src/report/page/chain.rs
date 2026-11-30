@@ -71,6 +71,11 @@ pub struct Chain {
     pub after: Vec<Path>,
     /// Paths after the task that are not shown.
     pub more_after: usize,
+    /// The IDs that the task's `depends` name, in the order written. The part shows them without
+    /// scripts (R-REPORT-7).
+    pub waits_for: Vec<String>,
+    /// The IDs of the entries whose `depends` name the task, in file order.
+    pub waited_by: Vec<String>,
 }
 
 /// Every entry of `TODO.md` and of the archive, by canonical ID, with the entries that name each ID
@@ -180,6 +185,8 @@ impl ChainIndex {
             before,
             more_after: after_count.saturating_sub(after.len()),
             after,
+            waits_for: node.depends.clone(),
+            waited_by: self.neighbors(id, Direction::After).to_vec(),
         })
     }
 
@@ -773,6 +780,26 @@ mod tests {
         assert!(!c.before[0].cut);
         assert_eq!(ids_of(&c.before[0]).first(), Some(&"T-001"));
         assert_eq!(c.before[0].end, PathEnd::Open);
+    }
+
+    #[test]
+    fn a_chain_names_what_the_task_waits_for_and_what_waits_for_it() {
+        let index = index_of(
+            &[
+                "### T-001 · Light the lamp",
+                "- status: open",
+                "### T-002 · Trim the wick",
+                "- status: open",
+                "- depends: T-001",
+                "### T-003 · Fill the oil",
+                "- status: open",
+                "- depends: T-002",
+            ],
+            None,
+        );
+        let c = index.chain_of("T-002").unwrap();
+        assert_eq!(c.waits_for, ["T-001"]);
+        assert_eq!(c.waited_by, ["T-003"]);
     }
 
     #[test]
