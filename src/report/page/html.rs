@@ -60,10 +60,26 @@ pub fn render(page: &PageData) -> String {
     push_recent(&mut h, page);
     push_all_work(&mut h, page);
     push_more(&mut h, page);
-    h.push_str("</div>\n<script>\n");
+    h.push_str("</div>\n");
+    push_chain_steps(&mut h, &page.chain_steps);
+    h.push_str("<script>\n");
     h.push_str(SCRIPT);
     h.push_str("</script>\n</body>\n</html>\n");
     h
+}
+
+/// Every part of the page's chains, once, in a `template` that the script reads when a chain is
+/// opened (R-REPORT-7). A template is never shown, also without scripts. The steps are escaped HTML
+/// already, so they are written as they are. The template is written on every page, also when no
+/// task has a chain.
+fn push_chain_steps(h: &mut String, steps: &[String]) {
+    h.push_str("<template id=\"chain-steps\">");
+    for step in steps {
+        h.push_str("<div>");
+        h.push_str(step);
+        h.push_str("</div>");
+    }
+    h.push_str("</template>\n");
 }
 
 /// The title, the description when it is set, the time of the status, and the two buttons that

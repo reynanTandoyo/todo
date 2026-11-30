@@ -815,3 +815,32 @@ fn a_task_with_dependencies_shows_its_chain() {
     let plain = item_of(&html, "T-016");
     assert!(!plain.contains("class=\"chain\""), "{plain}");
 }
+
+#[test]
+fn the_page_writes_the_parts_of_the_chains_once_in_a_template() {
+    let tmp = TempDir::new().unwrap();
+    let (_work, html) = fixture_report(&tmp);
+    assert_eq!(html.matches("<template id=\"chain-steps\">").count(), 1);
+
+    // The template starts with "this task" and the ellipsis, and it is written after the last `</div>`
+    // of the page and right before the script (R-REPORT-7).
+    let start = html.find("<template id=\"chain-steps\">").unwrap();
+    assert!(
+        html[start..].starts_with(
+            "<template id=\"chain-steps\"><div><b>this task</b></div><div>\u{2026}</div>"
+        ),
+        "{}",
+        &html[start..start + 120]
+    );
+    assert!(html[..start].ends_with("</div>\n"));
+    let end = html.find("</template>\n").unwrap();
+    assert!(html[end..].starts_with("</template>\n<script>\n"));
+
+    // T-005 waits for T-004, so the part of T-004 is in the template once, and nowhere else in it.
+    let template = &html[start..end];
+    assert_eq!(
+        template.matches("<span class=\"cid\">T-004</span>").count(),
+        1,
+        "{template}"
+    );
+}
