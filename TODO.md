@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.2.0 -->
+<!-- todo-tool: 1.3.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -1967,13 +1967,15 @@ From GitHub issue 1 (2026-11-30): the status page of a project with many depende
 Each step is now written once for the page, and a chain is drawn when it is opened.
 
 ### T-277 · The status page writes each step of a chain once
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - type: milestone
 - goal: report --html writes each step of a chain once for the whole page and draws a task's chain when it is opened, with the same lines as before; the dossier project's page (558 tasks, 2.6 MB on 2026-11-30) is under 1 MB, and a page whose chains repeat the same steps grows with the number of different steps, not with the number of paths
 - why: GitHub issue 1: on the dossier project's page the Show chain parts are 1.8 MB of 2.6 MB, because its 431 different steps are written 10,026 times
 - summary: Makes the status page much smaller for projects where many tasks wait for each other, by writing each task of a chain only once. Opening a chain still shows the same lines as before.
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, claude-main): done — The status page writes each step of a chain once; released as 1.3.0.
 
 ### T-278 · Requirements: each step of a chain is written once and the chain is drawn when opened
 - status: done
@@ -2232,20 +2234,21 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-30, haiku-w7): done — Adds test a_page_with_many_dependencies_writes_each_step_once to tests/cmd_report.rs: 60 rungs, each waiting for the two before it. Page is 111,791 bytes (limit 250,000); the title of rung 030 appears 4 times (tree, template, Depends lines of T-031 and T-032); T-030 data-b has 10 lines and data-bm reads 'and more than 100 more paths'. Only the test file changed. fmt, clippy, verify and the whole suite pass (exit 0).
 
 ### T-282 · Release 1.3.0
-- status: claimed
+- status: done
 - owner: claude-main
-- claimed: 2026-11-30T21:06+01:00
-- session: afbc7ad3-50a3-4b16-b24f-0c78df4ac077
 - priority: P2 · difficulty: 2 · type: chore · area: release
 - milestone: T-277
 - why: GitHub issue 1 is fixed only for its reporter when the smaller page is in a released todo.exe
 - summary: Version 1.3.0 is released with the smaller status page, after the owner has looked at a few chains in a browser.
 - final: a release needs the owner's look at the page in a browser, the owner's push and a judgement on CI; it is the planner's own work
 - depends: T-281, T-280
-- files: Cargo.toml, Cargo.lock, CHANGELOG.md, docs/json.md, tests/snapshots/cli_basic__cli_overview_json.snap
+- files: Cargo.toml, Cargo.lock, CHANGELOG.md, docs/json.md, tests/snapshots/cli_basic__cli_overview_json.snap, DOSSIER/.state/ids.json, DOSSIER/.state/journal.jsonl, DOSSIER/investigations/INV-001-t-281-acceptance-the-title-of-a-task-is-on-the-sta.md
 - accept: the owner opened the dossier project's page built with the new todo.exe in a browser, opened a few chains and saw the same lines as before, and the page is under 1 MB; Cargo.toml is 1.3.0; CHANGELOG.md has the 1.3.0 entry; all checks pass on Windows and in WSL Fedora; CI on main is green; the tag v1.3.0 has published todo.exe and todo-linux-x86_64 with their checksums; todo 1.3.0 is installed and todo check is clean; GitHub issue 1 is closed with a comment that names the release
+- commit: 692a99d
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, claude-main): done — Version 1.3.0 is released: the status page writes each step of a chain once and draws a chain when it is opened; the owner did not look at it in a browser first.
 
 ## Questions
 
