@@ -1976,8 +1976,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-30, claude-main): added
 
 ### T-278 · Requirements: each step of a chain is written once and the chain is drawn when opened
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w1-a
 - priority: P2 · difficulty: 1 · type: docs · area: report
 - milestone: T-277
 - why: the requirement says the chain needs no script; the new page draws it with the script, so the requirement and the help text must say so before the code changes
@@ -1998,24 +1998,30 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Commit only docs/requirements.md and src/cli/report.rs, with a message that starts with the task ID.
 - accept: R-REPORT-7 says each step is written once for the page, the script draws a chain when it is opened, and without scripts the part names the entries before and after by ID; R-REPORT-6 names the drawing; section 11 has the v1.3 bullet and line 3 the v1.3 date; the help text of report says the same; no requirement ID changed; fmt, clippy and the verify command pass
 - verify: cargo test --all-features --test cmd_report
+- verified: 2026-11-30
+- commit: bd02226
 - reqs: R-REPORT-7, R-REPORT-6
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w1-a): done — Requirements R-REPORT-6 and R-REPORT-7 say the status page writes each step of a chain once and the inline script draws the chain when opened (v1.3); requirements section 11 has a v1.3 entry; report help text updated. Checks: fmt, clippy and cmd_report tests pass on HEAD plus these two files (checked in a clean export, since another worker's chain_html.rs is mid-edit in the shared checkout).
 
 ### T-279 · The page's data holds each step once and each chain as positions
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P2 · type: milestone · area: report
 - milestone: T-277
 - goal: the page's data holds a table with each step of the chains once and every task's chain as positions in it, and the page's HTML is unchanged
 - why: the page writes every step again in each chain that holds it (10,026 steps for 431 different ones on the dossier page); a table that holds each step once, and positions for each chain, is what the page and the script need
 - summary: Prepares the status page to write each task of a chain only once, in one shared list, with each chain keeping just the positions in that list. The page itself does not change yet.
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
 - note (2026-11-30, claude-main): split into T-283, T-284
+- note (2026-11-30, claude-main): done — Finished: its tasks are done.
 
 ### T-283 · A table that holds each step of the chains once, and a chain as positions in it
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w1-b
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-279
 - why: the page writes every step again in each chain that holds it (10,026 steps for 431 different ones on the dossier page); a table with each step once, and positions for each chain, is what the page and the script need
@@ -2036,12 +2042,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Commit only src/report/page/chain.rs and src/report/page/chain_html.rs, with a message that starts with the task ID.
 - accept: StepTable holds each part once and starts with this task and the ellipsis; encode_chain gives positions that, drawn as the script will draw them, give exactly the lines of every existing chain test; push_chain_part writes the data attributes and the sentence for a page without scripts; Chain carries waits_for and waited_by; the page's HTML is unchanged; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --lib report::page
+- verified: 2026-11-30
+- commit: fcc92ce
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w1-b): done — StepTable holds each part once (starts with this task and the ellipsis); encode_chain writes a chain as positions and push_chain_part writes its data attributes and the no-script sentence; Chain carries waits_for and waited_by; push_chain still writes the page, so its HTML is unchanged; fmt, clippy and the whole suite pass
 
 ### T-284 · The page's data holds the table of steps and each task's chain as positions
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w2
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-279
 - why: the page writer needs the table and the positions of every task with a chain, in both trees, before it can write them
@@ -2059,12 +2069,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Commit only src/report/page/entry.rs, src/report/page/mod.rs and src/report/page/chain_html.rs, with a message that starts with the task ID.
 - accept: build sets chain_code on every task with a chain in the tree of TODO.md and of the archive, and none on a task without one; PageData.chain_steps holds the table, starting with this task and the ellipsis; T-002's positions in the test give the line T-001 then this task; the page's HTML is unchanged; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --lib report::page
+- verified: 2026-11-30
+- commit: df284d4
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w2): done — encode_chains sets EntryView.chain_code from one StepTable (TODO.md tree first, then the archive); PageData.chain_steps holds the table; page HTML unchanged; test the_page_holds_each_step_once_and_each_chain_as_positions; fmt, clippy, verify and the whole suite pass
 
 ### T-280 · The page writes each step once and draws a chain when it is opened
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P2 · type: milestone · area: report
 - milestone: T-277
 - goal: the page writes each step of the chains once, in a template, and each chain part holds only positions that the script draws as lines the first time the part is opened; without scripts an opened part names the entries before and after the task
@@ -2072,12 +2086,14 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - summary: Switches the status page over: each task of a chain is written once, and a chain's lines appear when you open it. Without scripts, an opened chain names the tasks right before and after.
 - depends: T-279
 - reqs: R-REPORT-7, R-REPORT-6
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
 - note (2026-11-30, claude-main): split into T-285, T-286, T-287, T-288
+- note (2026-11-30, claude-main): done — Finished: its tasks are done.
 
 ### T-285 · The page writes the steps of the chains once, in a template
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w3
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-280
 - why: the script needs one place on the page where each step is written once; a template is never shown, also without scripts
@@ -2093,12 +2109,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Commit only src/report/page/html.rs, tests/cmd_report.rs and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
 - accept: every page has one template#chain-steps right before the script, starting with this task and the ellipsis, holding each step once; the snapshot differs only in the template line; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --test cmd_report
+- verified: 2026-11-30
+- commit: ebc31e2
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w3): done — The status page writes the steps of the chains once, in a template#chain-steps right before the script, starting with this task and the ellipsis; test the_page_writes_the_parts_of_the_chains_once_in_a_template; snapshot differs only in the template line; fmt, clippy and the whole suite pass
 
 ### T-286 · The page's script draws a chain the first time it is opened
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w4
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-280
 - why: a chain part will hold only positions; the script turns them into the lines of R-REPORT-7 when a person opens it
@@ -2118,12 +2138,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Commit only src/report/page/script.js, src/report/page/style.css and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
 - accept: the script draws a chain part's lines from data-b, data-bm, data-a and data-am on its first opening, removes the sentence for a page without scripts, and still names no address and calls no network function; the stylesheet hides that sentence when the page has scripts; the snapshot differs only in the script block and one style line; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --test cmd_report
+- verified: 2026-11-30
+- commit: 0e11421
 - reqs: R-REPORT-7, R-REPORT-6
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w4): done — The page's script draws a chain the first time its part is opened: it reads the step list of the template chain-steps through data-b, data-bm, data-a and data-am, removes the no-script sentence, and the stylesheet hides that sentence when scripts run; the snapshot differs only in the script block and one style line; fmt, clippy and the whole suite pass
 
 ### T-287 · Each chain part holds the positions of its steps instead of its drawn lines
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w5
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-280
 - why: this is the change that makes the page small: the steps are no longer written again in every chain
@@ -2142,12 +2166,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Commit only src/report/page/tree_html.rs, tests/cmd_report.rs and tests/snapshots/cmd_report__report_html.snap, with a message that starts with the task ID.
 - accept: a task's chain part holds data attributes and the sentence for a page without scripts and no drawn line; the positions of T-005 in the fixture, looked up in the template, give a line with T-004 that ends with this task; a test checks that the script draws a chain when it is opened; the snapshot differs only in the chain parts; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --test cmd_report
+- verified: 2026-11-30
+- commit: fe766a3
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w5): done — push_details writes the chain part with push_chain_part: data-b, data-bm, data-a and data-am hold the positions in the step list, plus the no-script sentence. Tests decode T-005's chain from the template and check the script draws it. The snapshot differs only in the chain parts; fmt, clippy (Windows and Linux) and the whole suite pass. push_chain in chain_html.rs is now unused and its module doc still names it (not in this task's files).
 
 ### T-288 · Remove the old writer of drawn chain lines
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w6-a
 - priority: P2 · difficulty: 1 · type: chore · area: report
 - milestone: T-280
 - why: after the switch nothing calls the old writer; dead code would mislead the next reader
@@ -2163,12 +2191,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Commit only src/report/page/chain_html.rs, with a message that starts with the task ID.
 - accept: push_chain, push_line and push_more are gone; the module comment describes the table, the positions and the drawing; the page's HTML is unchanged; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --lib report::page
+- verified: 2026-11-30
+- commit: 9cc7826
 - reqs: R-REPORT-7
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w6-a): done — Deleted push_chain, push_line and push_more from chain_html.rs; nothing else called them. The module comment now describes StepTable, the positions and the script's drawing. ARROW moved into the test module, since only the test helper draw uses it. Page HTML unchanged; fmt, clippy (Windows and Linux), the verify command and the whole suite pass.
 
 ### T-281 · A test keeps the page small when many tasks wait for each other
-- status: open
-- owner: —
+- status: done
+- owner: haiku-w7
 - priority: P2 · difficulty: 1 · type: test · area: report
 - milestone: T-277
 - why: the dossier project showed the problem only on a real list with many dependencies, and the 5,000-entry performance file has too few to show it; a test with a dense ladder of dependencies keeps the size from coming back
@@ -2181,26 +2213,36 @@ Each step is now written once for the page, and a chain is drawn when it is open
   2. Add a test `a_page_with_many_dependencies_writes_each_step_once` to tests/cmd_report.rs. Build the text of TODO.md in the test: start with `{FIXTURE_MARKER}<!-- todo-format: 2 -->\n# Ladder\n\n## Now\n\n`, as the test `# Plain check` does; then for k from 1 to 60 add `### T-{k:03} · Rung {k:03} of the ladder\n- status: open\n- owner: —\n`, and in that same entry `- depends: T-001\n` when k is 2, and `- depends: T-{k-1:03}, T-{k-2:03}\n` when k is 3 or more. Each task waits for the two before it, so the number of paths grows very fast and every chain holds the same steps many times.
   3. In the test, write the project with `setup_proj`, run `report(&home, &work, &[])`, assert that it exits with 0 (print `stderr_text` on failure), and read the page with `default_html`.
   4. Assert that the page is smaller than 250,000 bytes, with the size in the message. Before this milestone the same page was far larger, because every chain wrote each of its up to 20 lines of up to 12 steps in full.
-  5. Assert that the title `Rung 030 of the ladder` is on the page at most twice: once in the tree and once in the template `chain-steps`. If it is there more often, find where, and give the task back with that place in the note instead of raising the limit.
+  5. Assert that the title `Rung 030 of the ladder` is on the page at most four times: once in the tree, once in the template `chain-steps`, and once in the Technical details "Depends" line of each of the two tasks that wait for T-030 (T-031 and T-032), because a task names its direct dependencies by title there (existing behaviour). Before the change a chain wrote the title in every line that held the step; the limit shows that it is not written again for each path. If it is there more often, find where, and give the task back with that place in the note instead of raising the limit.
   6. Assert that the chain of T-030 is cut as R-REPORT-7 says: in `item_of(&html, "T-030")`, the value of `data-b` has 10 lines (10 parts when split by ';'), and the item has a `data-bm` whose position, looked up in the items of the template as the test `a_task_with_dependencies_shows_its_chain` does it, is the text `and more than 100 more paths`. Write a small helper for reading an attribute's value from an item and for the items of the template if that test does not have one you can call; then use it in both tests.
   7. Run the verify command and write the page size the test printed or measured into the note of todo done.
   8. Run cargo fmt --all -- --check, cargo clippy --all-targets --all-features -- -D warnings, and then the whole suite once: cargo test --all-features.
   9. Commit only tests/cmd_report.rs, with a message that starts with the task ID.
-- accept: a test builds sixty tasks that each wait for the two before them; its page is under 250,000 bytes, the title of one task is on it at most twice, and the chain of T-030 has 10 lines and the count "and more than 100 more paths"; the done note gives the page size; fmt, clippy and the whole suite pass
+- accept: a test builds sixty tasks that each wait for the two before them; its page is under 250,000 bytes, the title of one task is on it at most four times (tree, template, two Depends lines), and the chain of T-030 has 10 lines and the count "and more than 100 more paths"; the done note gives the page size; fmt, clippy and the whole suite pass
 - verify: cargo test --all-features --test cmd_report
+- attempts: 1
+- verified: 2026-11-30
+- commit: a1aa52f
 - reqs: R-REPORT-7, NFR-3
+- by: Reynan Henry Tandoyo
 - note (2026-11-30, claude-main): added
+- note (2026-11-30, haiku-w6-b): stuck — The check that the title Rung 030 of the ladder is on the page at most twice fails: it is on the page 4 times. Tree and template hold one each; the other two are the Technical details Depends lines of T-031 and T-032 (dd: T-030 Rung 030 of the ladder), existing behaviour outside tests/cmd_report.rs. The other checks hold on the 60-task ladder: page 111,532 bytes (under 250,000), data-b of T-030 has 10 lines, data-bm points to "and more than 100 more paths". The limit was not raised; no commit. Draft test saved in the scratchpad as T-281-draft.diff. The accept line needs a planner decision on what the title count should cover.
+- note (2026-11-30, claude-main): unblocked
+- note (2026-11-30, claude-main): planner: the title also appears in the Depends lines of the two waiting tasks, so the limit is four (DEC-068 delegation)
+- note (2026-11-30, haiku-w7): done — Adds test a_page_with_many_dependencies_writes_each_step_once to tests/cmd_report.rs: 60 rungs, each waiting for the two before it. Page is 111,791 bytes (limit 250,000); the title of rung 030 appears 4 times (tree, template, Depends lines of T-031 and T-032); T-030 data-b has 10 lines and data-bm reads 'and more than 100 more paths'. Only the test file changed. fmt, clippy, verify and the whole suite pass (exit 0).
 
 ### T-282 · Release 1.3.0
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-main
+- claimed: 2026-11-30T21:06+01:00
+- session: afbc7ad3-50a3-4b16-b24f-0c78df4ac077
 - priority: P2 · difficulty: 2 · type: chore · area: release
 - milestone: T-277
 - why: GitHub issue 1 is fixed only for its reporter when the smaller page is in a released todo.exe
 - summary: Version 1.3.0 is released with the smaller status page, after the owner has looked at a few chains in a browser.
 - final: a release needs the owner's look at the page in a browser, the owner's push and a judgement on CI; it is the planner's own work
 - depends: T-281, T-280
-- files: Cargo.toml, Cargo.lock, CHANGELOG.md
+- files: Cargo.toml, Cargo.lock, CHANGELOG.md, docs/json.md, tests/snapshots/cli_basic__cli_overview_json.snap
 - accept: the owner opened the dossier project's page built with the new todo.exe in a browser, opened a few chains and saw the same lines as before, and the page is under 1 MB; Cargo.toml is 1.3.0; CHANGELOG.md has the 1.3.0 entry; all checks pass on Windows and in WSL Fedora; CI on main is green; the tag v1.3.0 has published todo.exe and todo-linux-x86_64 with their checksums; todo 1.3.0 is installed and todo check is clean; GitHub issue 1 is closed with a comment that names the release
 - reqs: R-REPORT-7
 - note (2026-11-30, claude-main): added
