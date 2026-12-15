@@ -564,7 +564,13 @@ or with `--json` the task as it is after the change.
   or below the target level that lacks detail, with what is missing (R-DETAIL-2), and a done task with a
   `verify` command and no `verified` line (R-VERIFY-2). From v1.0 it also warns, without changing
   the exit code, about a task or milestone that is not done or dropped and has no `summary`
-  (R-WRITE-19).
+  (R-WRITE-19). From v1.4 it also warns, without changing the exit code, about the `verify` line of
+  an unfinished task that cannot work (GitHub issue 2), as `file:line: <ID>: verify: <reason>`: `flutter`
+  or `dart` in a folder without `pubspec.yaml` (after a `cd <folder> &&` the folder counts); a `cd`
+  into a folder that does not exist; a `--manifest-path` that names a missing file; a test file
+  (`.py`, `.dart`, `.js`, `.ts`, `.rs`, with or without a `::test` selector) that does not exist.
+  A file or folder in the task's `files` is allowed, since the task creates it. The line is only
+  read, never run; a line the reader cannot follow is left alone.
 - **R-CHECK-2 COULD** `check --fix` makes mechanical repairs only — canonical IDs and separators, a
   missing `status: open`, leftover temporary files, an outdated rules block — and reports the rest.
 

@@ -46,6 +46,7 @@ pub mod rules;
 pub mod scope;
 pub mod task_ops;
 pub mod verify;
+pub mod verify_lint;
 pub mod waves;
 
 pub use brief::{BriefJson, build_brief};

@@ -23,6 +23,7 @@ use crate::lock::current_time;
 use crate::ops::identity::{mailmap_proper_names, repo_root};
 use crate::ops::scope::{outside_folder_reason, raw_entries};
 use crate::ops::verify::awaits_verified;
+use crate::ops::verify_lint::verify_line_problems;
 use crate::ops::waves::detail_gaps;
 use crate::ops::{
     DocWritePlan, OpsConfig, edit_doc_and_write, file_label, read_optional_archive,
@@ -195,6 +196,9 @@ pub(crate) fn collect_problems(
 
             // 3f. Unfinished tasks and milestones without a summary (warnings only; R-WRITE-19).
             warn_missing_summaries(&doc, &label, out);
+
+            // 3g. Unfinished tasks whose `verify` line cannot work (warnings only; R-CHECK-1).
+            warn_verify_lines(&doc, &found.path, &label, out);
 
             // 4. Dependency checks (missing IDs, dropped dependencies, cycles; R-DEP-3).
             check_dependencies(&doc, archive.as_ref(), &label, &mut problems);
@@ -392,6 +396,31 @@ fn warn_files_entries(doc: &Document, label: &str, out: &mut Output) {
                     task.heading_line + 1
                 ));
             }
+        }
+    }
+}
+
+/// Warns about each unfinished task whose `verify` line runs in the wrong folder or names a file
+/// that is not there (`R-CHECK-1`). A file in the task's `files` is allowed, since the task
+/// creates it. Never changes the exit code.
+fn warn_verify_lines(doc: &Document, todo_path: &Path, label: &str, out: &mut Output) {
+    let Some(base) = todo_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
+        return;
+    };
+    for task in &doc.tasks {
+        if matches!(task.status, Status::Done | Status::Dropped) {
+            continue;
+        }
+        let Some(line) = task.verify.as_deref() else {
+            continue;
+        };
+        let files: Vec<&str> = task.files.as_deref().map(raw_entries).into_iter().flatten().collect();
+        for problem in verify_line_problems(line, base, &files) {
+            out.warn(format!(
+                "{label}:{}: {}: verify: {problem}",
+                task.heading_line + 1,
+                doc.id_config.format_id(task.id)
+            ));
         }
     }
 }

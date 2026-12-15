@@ -12,6 +12,10 @@ GitHub issue 2. The file format stays version 3.
   command and without `--force`. The task gets the note `verify deferred` and no `verified` line,
   so `todo verify --wave` runs the check later. `done` prints `verify: deferred` and `--json`
   carries `check: "deferred"` (`R-VERIFY-4`, T-290).
+- `todo check` warns about the `verify` line of an unfinished task that cannot work: `flutter` or
+  `dart` in a folder without `pubspec.yaml`, a `cd` into a missing folder, a missing
+  `--manifest-path` file, or a test file that does not exist and that the task's `files` do not
+  create. A warning only; the exit code does not change (`R-CHECK-1`, T-291).
 
 ## [1.3.0] - 2026-11-30
 

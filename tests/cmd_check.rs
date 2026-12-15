@@ -6,7 +6,7 @@ use std::path::Path;
 use serde_json::Value;
 use tempfile::TempDir;
 
-use common::{parse_json, read_todo, run_in, stdout_text};
+use common::{parse_json, read_todo, run_in, stderr_text, stdout_text};
 
 fn run_check(dir: &Path) -> (i32, String, Value) {
     let text_out = run_in(dir, &["check"]);
@@ -268,4 +268,63 @@ Stale rules.
         ),
         "{updated}"
     );
+}
+
+#[test]
+fn check_warns_about_verify_lines_that_cannot_work_without_failing() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::create_dir_all(dir.path().join("app")).expect("app folder");
+    fs::write(dir.path().join("app/pubspec.yaml"), "name: x\n").expect("pubspec");
+    fs::write(
+        dir.path().join("TODO.md"),
+        "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 1 -->
+# Verify lines
+
+## Tasks
+
+### T-001 · Runs flutter in the wrong folder
+- status: open
+- owner: —
+- priority: P1
+- verify: flutter test test/a_test.dart
+
+### T-002 · Names a test file that is not there
+- status: open
+- owner: —
+- priority: P1
+- verify: cd app && flutter test test/b_test.dart
+
+### T-003 · Creates its test file
+- status: open
+- owner: —
+- priority: P1
+- files: app/test/c_test.dart
+- verify: cd app && flutter test test/c_test.dart
+
+### T-004 · Already finished, so not read
+- status: done
+- owner: alice
+- priority: P1
+- verify: flutter test test/gone_test.dart
+",
+    )
+    .expect("write TODO.md");
+
+    let out = run_in(dir.path(), &["check"]);
+    let err = stderr_text(&out);
+    assert_eq!(out.status.code(), Some(0), "stderr: {err}");
+    assert!(
+        err.contains(
+            "T-001: verify: flutter runs in the folder of TODO.md, which has no pubspec.yaml"
+        ),
+        "{err}"
+    );
+    assert!(
+        err.contains("T-002: verify: the test file app/test/b_test.dart does not exist"),
+        "{err}"
+    );
+    assert!(!err.contains("T-003: verify"), "{err}");
+    assert!(!err.contains("T-004: verify"), "{err}");
 }
