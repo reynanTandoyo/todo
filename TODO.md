@@ -2250,6 +2250,53 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-30, claude-main): added
 - note (2026-11-30, claude-main): done — Version 1.3.0 is released: the status page writes each step of a chain once and draws a chain when it is opened; the owner did not look at it in a browser first.
 
+### T-289 · Close a task without running its check, and catch bad check lines early
+- status: done
+- owner: claude-main
+- priority: P2 · type: milestone
+- goal: A worker can finish a task while tests are forbidden, without --force, and the check runs later; verify lines that cannot work are reported by todo check before anyone runs them
+- why: GitHub issue 2: --no-verify needs --force, which also overrides claims and file scopes, and bad verify lines show up only when done runs them
+- summary: Lets a worker finish a task now and have its check run later, and warns about check lines that cannot work.
+- by: Reynan Henry Tandoyo
+- note (2026-12-15, claude-main): added
+- note (2026-12-16, claude-main): done — Issue 2 parts 1-3 done: deferred verify and the verify-line lint; the uv problem is documented, not reproduced
+
+### T-290 · done --defer-verify closes a task and leaves its check for todo verify --wave
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: verify
+- milestone: T-289
+- why: GitHub issue 2: in a phase that forbids tests the only way out is --no-verify --force, which also overrides claims and file scopes
+- summary: A worker can finish a task now without running its check and without --force; the check runs later with the wave check.
+- files: src/cli/done.rs,src/cli/mod.rs,src/ops/task_ops.rs,tests/cmd_verify.rs,tests/common/mod.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- accept: done --defer-verify (or TODO_DEFER_VERIFY=1) finishes a task with a verify line without running it and without --force, writes the note 'verify deferred', prints 'verify: deferred', reports check deferred in JSON; the task has no verified line, so verify --wave runs it later; all checks pass
+- verify: cargo test --all-features --test cmd_verify
+- attempts: 1
+- verified: 2026-12-16
+- commit: 909a7a9
+- reqs: R-VERIFY-3
+- by: Reynan Henry Tandoyo
+- note (2026-12-15, claude-main): added
+- note (2026-12-16, claude-main): verify failed — error: test failed, to rerun pass `--test cmd_verify`
+- note (2026-12-16, claude-main): done — done --defer-verify (or TODO_DEFER_VERIFY=1) finishes a task without running its check and without --force; the note says verify deferred and todo verify --wave runs the check later
+
+### T-291 · todo check warns about verify lines that cannot work
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: verify
+- milestone: T-289
+- why: GitHub issue 2: a flutter verify run from the wrong folder, or a test file that does not exist, is found only when done runs it
+- summary: todo check reports check lines that name a missing test file or a Flutter project folder without pubspec.yaml.
+- files: src/cli/check.rs,src/ops/mod.rs,src/ops/verify_lint.rs,tests/cmd_check.rs,docs/requirements.md,CHANGELOG.md
+- accept: todo check warns for an unfinished task whose verify line names a test file or manifest that does not exist (unless the task's files list it), or runs flutter/dart in a folder without pubspec.yaml; the warning does not change the exit code; all checks pass
+- verify: cargo test --all-features --test cmd_check
+- verified: 2026-12-16
+- commit: 46e6db1
+- reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
+- note (2026-12-15, claude-main): added
+- note (2026-12-16, claude-main): done — todo check now warns about check lines that run flutter/dart outside a project folder, cd into a missing folder, or name a missing manifest or test file; the exit code does not change
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
