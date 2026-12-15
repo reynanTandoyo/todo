@@ -629,6 +629,9 @@ pub struct ListTaskJson {
     pub files_busy: Vec<FilesBusyJson>,
     /// Unknown `- key: value` fields (`docs/format.md` §8).
     pub fields: BTreeMap<String, String>,
+    /// The fields asked for with `list --fields`, each a string or `null`; left out without it.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub values: BTreeMap<String, Option<String>>,
     /// 1-based starting line number of the task block.
     pub line_start: usize,
     /// 1-based ending line number of the task block (inclusive).
@@ -879,6 +882,7 @@ pub fn build_list_task_json(
         ready: is_task_ready(doc, task, archive, now, cfg) && busy.is_empty(),
         files_busy: files_busy_json(&busy, cfg),
         fields,
+        values: BTreeMap::new(),
         line_start: task.block_range.start + 1,
         line_end: task.block_range.end,
     }

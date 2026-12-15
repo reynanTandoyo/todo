@@ -276,7 +276,11 @@ by task commands; only the format and tool lines are kept up to date (R-VER-1, R
   included; repeatable; values compared ignoring case), `--ready` (tasks `next` could hand out),
   `--mine` (claimed by this agent), `--stale` (claims past the timeout), `--archive` (list the
   archive file instead). `--milestone`, `--kind` and `--difficulty` are added by R-MILE-3 and
-  R-WRITE-18.
+  R-WRITE-18. From v1.4 `--fields <LIST>` (GitHub issue 3) adds the named fields of every listed
+  task to its `--json` row as `values`, an object with one key per name (lower case) whose value
+  is the field as written or `null`; any field of the file works, `commit`, `verify` and `files`
+  included. Without `--fields` the key is absent, and the text output does not change. One call
+  replaces one `show` per task. Read commands never take the write lock.
 - **R-READ-2 MUST** `show <task>` prints the task exactly as it appears in the file. With `--json` it
   returns every field, the notes, unknown fields, the section, the line numbers, the dependencies
   with their status, and the tasks that depend on it.

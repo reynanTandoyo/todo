@@ -25,7 +25,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "list",
     summary: "List and filter tasks",
     kind: CommandKind::Read,
-    details: "Prints one line per matching task (ID, priority, status, owner if any, and title) followed by a count. Done and dropped tasks are hidden unless `--status`, `--by` or `--archive` is passed. `--by <name>` lists the tasks that person finished (the `by` field written by `done`, case-insensitive). `--kind <list>` keeps the given kinds (milestone, task, question, idea). `--milestone <task>` keeps the entries below that milestone, at any depth.",
+    details: "Prints one line per matching task (ID, priority, status, owner if any, and title) followed by a count. Done and dropped tasks are hidden unless `--status`, `--by` or `--archive` is passed. `--by <name>` lists the tasks that person finished (the `by` field written by `done`, case-insensitive). `--kind <list>` keeps the given kinds (milestone, task, question, idea). `--milestone <task>` keeps the entries below that milestone, at any depth. With `--json`, `--fields commit,verify` adds those fields of every task to its row as `values`, so one call replaces one `show` per task; read commands never take the write lock.",
     examples: &[
         "todo list",
         "todo list --status open,claimed --priority P0",
@@ -36,6 +36,7 @@ pub const META: CommandMeta = CommandMeta {
         "todo list --kind milestone",
         "todo list --milestone T-010",
         "todo list --archive",
+        "todo list --status done --json --fields commit,verify",
     ],
 };
 
@@ -101,6 +102,11 @@ pub struct Args {
     /// List tasks from `TODO-archive.md` instead of `TODO.md`.
     #[arg(long)]
     pub archive: bool,
+
+    /// With `--json`: add these fields of every task to its row, as `values` (comma-separated
+    /// keys such as `commit,verify,files`; a field the task lacks is `null`).
+    #[arg(long, value_name = "LIST")]
+    pub fields: Option<String>,
 
     /// Do not shorten titles to the terminal width.
     #[arg(long)]
@@ -182,9 +188,24 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     t_filter.finish();
 
     if out.is_json() {
+        let wanted: Vec<&str> = args
+            .fields
+            .as_deref()
+            .map(|raw| raw.split(',').map(str::trim).filter(|k| !k.is_empty()).collect())
+            .unwrap_or_default();
         let task_jsons: Vec<ListTaskJson> = tasks
             .iter()
-            .map(|t| build_list_task_json(&loaded.doc, t, loaded.archive.as_ref(), now, &cfg))
+            .map(|t| {
+                let mut json =
+                    build_list_task_json(&loaded.doc, t, loaded.archive.as_ref(), now, &cfg);
+                for key in &wanted {
+                    json.values.insert(
+                        key.to_ascii_lowercase(),
+                        t.field_value(key).map(str::to_string),
+                    );
+                }
+                json
+            })
             .collect();
         out.emit_json_ok(
             META.name,

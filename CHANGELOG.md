@@ -16,6 +16,9 @@ GitHub issue 2. The file format stays version 3.
   `dart` in a folder without `pubspec.yaml`, a `cd` into a missing folder, a missing
   `--manifest-path` file, or a test file that does not exist and that the task's `files` do not
   create. A warning only; the exit code does not change (`R-CHECK-1`, T-291).
+- `todo list --json --fields commit,verify` adds those fields of every listed task to its row as
+  `values`, so a tool reads them in one call instead of one `todo show` per task (`R-READ-1`,
+  GitHub issue 3, T-293).
 
 ## [1.3.0] - 2026-11-30
 

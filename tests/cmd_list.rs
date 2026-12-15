@@ -334,3 +334,46 @@ fn list_json_matches_snapshot() {
     let parsed: serde_json::Value = parse_json(&out.stdout);
     insta::assert_json_snapshot!("cmd_list_json", parsed);
 }
+
+#[test]
+fn list_json_fields_adds_the_asked_fields_as_values() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_fixture_proj(&tmp, "clean_basic.md");
+
+    let out = common::run_todo(
+        &home,
+        &work,
+        &[
+            "--json",
+            "list",
+            "--status",
+            "all",
+            "--fields",
+            "commit, Verify,nope",
+        ],
+        &[],
+    )
+    .unwrap();
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    let parsed = parse_json(&out.stdout);
+    let rows = parsed["data"]["tasks"].as_array().unwrap();
+    let with_commit: Vec<&serde_json::Value> = rows
+        .iter()
+        .filter(|row| row["values"]["commit"] == "abc1234, def5678")
+        .collect();
+    assert_eq!(with_commit.len(), 1, "{parsed}");
+    for row in rows {
+        let values = row["values"].as_object().unwrap();
+        assert_eq!(values.len(), 3, "{row}");
+        assert!(values["nope"].is_null(), "{row}");
+        assert!(values.contains_key("verify"), "{row}");
+    }
+
+    // Without `--fields` the key is absent, and the text output does not change.
+    let out = common::run_todo(&home, &work, &["--json", "list"], &[]).unwrap();
+    let parsed = parse_json(&out.stdout);
+    assert!(
+        parsed["data"]["tasks"][0].get("values").is_none(),
+        "{parsed}"
+    );
+}

@@ -177,6 +177,9 @@ For `todo help update --json`, `data` has `topic` (always `update`), `version`, 
 }
 ```
 
+From todo 1.4, `todo list --json --fields commit,verify` adds `"values": {"commit": "56783a1", "verify": null}` to
+each row: one key per name given, the field as written or `null`. Without `--fields` the key is absent.
+
 ### `todo show <task> --json` (`todo.show.v1`)
 
 `data` is the Shared `TaskJson` shape, for the milestone `T-011`. The fixture has a parent milestone (`T-010`), a dependency (`T-003`), a dependent (`T-020`), a question about it (`T-005`) and a task below it (`T-012`):
