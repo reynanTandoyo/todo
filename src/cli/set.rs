@@ -2,11 +2,17 @@
 
 use clap::Args as ClapArgs;
 
+use crate::atomic::read_file_with_snapshot;
 use crate::cli::{
     CommandKind, CommandMeta, Context, resolve_opt_text_arg, resolve_text_arg, run_task_op,
 };
+use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
-use crate::ops::{SetChange, TaskOp};
+use crate::ops::commit_files::{resolve_commit, scope_of_commit};
+use crate::ops::scope::check_done_commit;
+use crate::ops::{
+    SetChange, TaskOp, file_label, parse_doc_for_write, resolve_task_in_doc,
+};
 use crate::output::Output;
 
 /// Metadata for the `set` command.
@@ -14,7 +20,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "set",
     summary: "Edit fields or title of a task",
     kind: CommandKind::Write,
-    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. Edits combined `- priority:` lines in place. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
+    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
     examples: &[
         "todo set T-012 --priority P0 --area cli --agent agent-1",
         "todo set T-012 --verify \"cargo test\" --steps @steps.txt --agent agent-1",
@@ -105,6 +111,11 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub verify: Option<String>,
 
+    /// New `commit` of a done task: a hash or `HEAD`; the commit must exist and, when the task has
+    /// `files`, change nothing outside them (`--force` allows it), as for `done --commit`.
+    #[arg(long, value_name = "HASH|HEAD")]
+    pub commit: Option<String>,
+
     /// Set any field with `key=value` (repeatable).
     #[arg(long = "field", value_name = "KEY=VALUE")]
     pub fields: Vec<String>,
@@ -137,6 +148,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         || args.steps.is_some()
         || args.accept.is_some()
         || args.verify.is_some()
+        || args.commit.is_some()
         || !parsed_fields.is_empty()
         || !parsed_unsets.is_empty();
     if !has_any {
@@ -168,6 +180,11 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         ));
     }
 
+    let resolved_commit = match args.commit.as_deref() {
+        Some(raw) => Some(checked_commit(ctx, &args.task, raw)?),
+        None => None,
+    };
+
     // Same order as before: named options, then `--field` pairs, then `--unset`.
     let mut changes: Vec<SetChange<'_>> = Vec::new();
     if let Some(ref title) = resolved_title {
@@ -191,6 +208,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         ("steps", resolved_steps.as_ref()),
         ("accept", resolved_accept.as_ref()),
         ("verify", resolved_verify.as_ref()),
+        ("commit", resolved_commit.as_ref()),
     ];
     for (key, value) in named {
         if let Some(value) = value {
@@ -213,6 +231,29 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         &args.task,
         &TaskOp::Set { changes: &changes },
     )
+}
+
+/// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):
+/// the task is done, the commit exists, and it changed nothing outside the task's `files` unless
+/// `--force` is given.
+fn checked_commit(ctx: &Context, task_input: &str, raw: &str) -> Result<String> {
+    let (found, cfg) = ctx.load_config_with_found()?;
+    let git_dir = found.path.parent().filter(|p| !p.as_os_str().is_empty());
+    let commit = resolve_commit(raw, git_dir)?;
+    let bytes = read_file_with_snapshot(&found.path)?.bytes;
+    let doc = parse_doc_for_write(&bytes, &file_label(&found.path), &cfg)?;
+    let task = resolve_task_in_doc(&doc, task_input)?;
+    let id = cfg.id_config.format_id(task.id);
+    if task.status != Status::Done {
+        return Err(TodoError::new(
+            ErrorCode::BadValue,
+            format!("--commit corrects the commit of a done task, and {id} is {}", task.status.as_str()),
+        )
+        .with_task(id));
+    }
+    let scope = scope_of_commit(&found.path, &cfg.archive_file, Some(&commit))?;
+    check_done_commit(task, &cfg, &scope, ctx.force, &id)?;
+    Ok(commit)
 }
 
 fn parse_field_pairs(raw: &[String]) -> Result<Vec<(String, String)>> {

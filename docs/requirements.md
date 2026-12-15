@@ -449,6 +449,13 @@ or with `--json` the task as it is after the change.
     older todo keeps the line as an unknown field (format.md §8).
   - A test covers each case.
 
+- **R-WRITE-20 COULD** From v1.4 `set <task> --commit <hash|HEAD>` corrects the `commit` of a `done`
+  task (GitHub issue 3), for a commit lost when history was rewritten. It is checked like
+  `done --commit` (R-WRITE-4, R-SCOPE-2): the commit must exist (`HEAD` and short hashes become the
+  full hash), and when the task has `files` and git is there it must change nothing outside them
+  unless `--force` is given (`OUT_OF_SCOPE`). A task that is not done is refused (`BAD_VALUE`, exit
+  1). `set --field commit=...` stays possible and checks nothing.
+
 ### 5.8 Claims — CLAIM
 
 - **R-CLAIM-1 MUST** `claim <task>` sets `status: claimed`, the owner, and the claim time.
