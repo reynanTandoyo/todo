@@ -19,6 +19,9 @@ GitHub issue 2. The file format stays version 3.
 - `todo list --json --fields commit,verify` adds those fields of every listed task to its row as
   `values`, so a tool reads them in one call instead of one `todo show` per task (`R-READ-1`,
   GitHub issue 3, T-293).
+- `todo align --branch main` reports a done task whose `commit` is not on that branch
+  (`COMMIT_NOT_ON_BRANCH`), and a `COMMIT_MISSING` finding names the commits whose subject starts
+  with the task's ID as `suggested` (`R-GIT-1`, GitHub issue 3, T-294).
 
 ## [1.3.0] - 2026-11-30
 

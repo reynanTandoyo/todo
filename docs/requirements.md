@@ -738,7 +738,12 @@ or with `--json` the task as it is after the change.
   are (like `check`), and `5` with error code `NO_GIT_HISTORY` when git isn't on `PATH`, the folder
   isn't in a git repository, or the repository is shallow or has no commits. Output is one line
   per finding, `TODO.md:<line>: T-012 <KIND> (<commits>)`; with `--json`, `data.findings` is a list of
-  `{task, line, kind, commits}`.
+  `{task, line, kind, commits}`. From v1.4 (GitHub issue 3) `COMMIT_MISSING` also lists, as
+  `suggested` (a field left out when empty; text: ` suggested: <commits>`), the commits whose
+  subject starts with the task's ID, as the likely replacement. `align --branch <ref>` adds a
+  fourth finding, `COMMIT_NOT_ON_BRANCH`: a `done` task's `commit` exists but is not reachable from
+  `<ref>`; a `<ref>` that is not a commit exits 5 with `NO_GIT_HISTORY`. Both use one `git` call
+  each for all tasks, not one per task.
 - **R-GIT-2 COULD** `merge-driver run <base> <ours> <theirs> [<path>]` is a git merge driver for
   `TODO.md` (git calls it with `%O %A %B %P`). It merges task by task and writes the result into
   `<ours>`; exit `0` means merged cleanly, any other exit means conflicts are left in `<ours>`. It

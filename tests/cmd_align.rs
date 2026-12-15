@@ -200,3 +200,49 @@ fn shallow_clone_is_no_git_history() {
     let json = parse_json(&out.stdout);
     assert_eq!(json["error"]["code"], "NO_GIT_HISTORY");
 }
+
+#[test]
+fn branch_reports_done_commits_that_are_not_on_it_and_missing_ones_get_a_suggestion() {
+    let dir = TempDir::new().expect("tempdir");
+    init_repo(dir.path());
+    let base = commit(dir.path(), "T-001: first thing");
+    git(dir.path(), &["branch", "-M", "main"]);
+    git(dir.path(), &["checkout", "-q", "-b", "side"]);
+    let side = commit(dir.path(), "T-002: on a side branch");
+    git(dir.path(), &["checkout", "-q", "main"]);
+    let real = commit(dir.path(), "T-003: the real commit");
+
+    let mut body = HEAD.to_string();
+    body.push_str(&task("T-001", "done", &format!("- commit: {base}\n")));
+    body.push_str(&task("T-002", "done", &format!("- commit: {side}\n")));
+    body.push_str(&task("T-003", "done", "- commit: deadbeef\n"));
+    fs::write(dir.path().join("TODO.md"), &body).expect("write");
+
+    let out = run_in(dir.path(), &["align", "--branch", "main"]);
+    assert_eq!(out.status.code(), Some(1));
+    let text = stdout_text(&out);
+    assert!(
+        text.contains(&format!("T-002 COMMIT_NOT_ON_BRANCH ({side})")),
+        "{text}"
+    );
+    assert!(
+        text.contains(&format!(
+            "T-003 COMMIT_MISSING (deadbeef) suggested: {real}"
+        )),
+        "{text}"
+    );
+    assert!(!text.contains("T-001"), "{text}");
+
+    let json = parse_json(&run_in(dir.path(), &["align", "--branch", "main", "--json"]).stdout);
+    let findings = json["data"]["findings"].as_array().expect("findings");
+    assert_eq!(findings[0]["kind"], "COMMIT_NOT_ON_BRANCH");
+    assert_eq!(findings[1]["suggested"][0], real.as_str());
+    assert!(findings[0].get("suggested").is_none(), "{json}");
+
+    // Without --branch the side commit is fine.
+    let plain = stdout_text(&run_in(dir.path(), &["align"]));
+    assert!(!plain.contains("COMMIT_NOT_ON_BRANCH"), "{plain}");
+
+    let bad = run_in(dir.path(), &["align", "--branch", "no-such-branch"]);
+    assert_eq!(bad.status.code(), Some(5));
+}

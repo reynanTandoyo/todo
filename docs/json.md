@@ -1016,7 +1016,9 @@ that failed.
 ]}
 ```
 
-`kind` is `COMMITTED_NOT_DONE`, `DONE_WITHOUT_COMMIT` or `COMMIT_MISSING`. With findings the
+`kind` is `COMMITTED_NOT_DONE`, `DONE_WITHOUT_COMMIT`, `COMMIT_MISSING` or (from todo 1.4, with
+`--branch <ref>`) `COMMIT_NOT_ON_BRANCH`. A `COMMIT_MISSING` finding also carries `suggested`, the commits
+whose subject starts with the task's ID, when there are any. With findings the
 envelope is still `"ok":true` and the exit code is 1. Without usable git history the result is an
 error envelope with `NO_GIT_HISTORY` and exit 5.
 
