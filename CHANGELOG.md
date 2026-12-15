@@ -4,6 +4,15 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+GitHub issue 2. The file format stays version 3.
+
+### Added
+
+- `done --defer-verify`, or `TODO_DEFER_VERIFY=1`, finishes a task without running its `verify`
+  command and without `--force`. The task gets the note `verify deferred` and no `verified` line,
+  so `todo verify --wave` runs the check later. `done` prints `verify: deferred` and `--json`
+  carries `check: "deferred"` (`R-VERIFY-4`, T-290).
+
 ## [1.3.0] - 2026-11-30
 
 A smaller status page (GitHub issue 1): the page of a project with 558 tasks was 2.6 MB, 70% of it

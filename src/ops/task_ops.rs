@@ -55,6 +55,9 @@ pub enum DoneCheck<'a> {
     /// `done --no-verify --force`: the check was skipped; the note `forced done without verify`
     /// says so.
     Skipped,
+    /// `done --defer-verify`: the command is left for `todo verify --wave`; the note
+    /// `verify deferred` says so, and the task gets no `verified` line.
+    Deferred,
     /// The command passed; the task gets `verified` with today's date.
     Passed {
         /// The command that passed. It must still be the task's `verify` line when the change is
@@ -548,6 +551,13 @@ impl TaskOp<'_> {
         } = self
         {
             builder.add_note(&date, agent, "forced done without verify");
+        }
+        if let Self::Done {
+            check: DoneCheck::Deferred,
+            ..
+        } = self
+        {
+            builder.add_note(&date, agent, "verify deferred");
         }
         let note = match *self {
             Self::Done { note, .. } => Some(note_with("done", note)),

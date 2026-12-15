@@ -28,12 +28,13 @@ pub const META: CommandMeta = CommandMeta {
     name: "done",
     summary: "Mark a task done",
     kind: CommandKind::Write,
-    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
+    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
     examples: &[
         "todo done T-012 --agent agent-1",
         "todo done T-012 --agent agent-1 --note \"all checks pass\" --commit HEAD",
         "todo done T-012 --agent coordinator --force --note \"verified\"",
         "todo done T-012 --agent coordinator --force --no-verify --note \"checked by hand\"",
+        "todo done T-012 --agent agent-1 --commit HEAD --defer-verify",
     ],
 };
 
@@ -55,6 +56,21 @@ pub struct Args {
     /// Skip the task's `verify` command; needs `--force`, and the note says the check was skipped.
     #[arg(long)]
     pub no_verify: bool,
+
+    /// Finish the task without running its `verify` command, which `todo verify --wave` runs later;
+    /// needs no `--force`. `TODO_DEFER_VERIFY=1` does the same for every `done`.
+    #[arg(long, conflicts_with = "no_verify")]
+    pub defer_verify: bool,
+}
+
+/// Whether `TODO_DEFER_VERIFY` asks every `done` to defer its check (`1`, `true` or `yes`).
+fn defer_verify_from_env() -> bool {
+    std::env::var("TODO_DEFER_VERIFY").is_ok_and(|value| {
+        matches!(
+            value.trim().to_ascii_lowercase().as_str(),
+            "1" | "true" | "yes"
+        )
+    })
 }
 
 /// What `done` does about the task's check, decided from the file before the lock is taken.
@@ -104,8 +120,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         ctx,
         &found,
         &cfg,
-        &args.task,
-        args.no_verify,
+        &args,
         &scope,
         &before,
     )? {
@@ -173,15 +188,15 @@ fn plan_check(
     ctx: &Context,
     found: &FoundTodo,
     cfg: &OpsConfig,
-    task_input: &str,
-    no_verify: bool,
+    args: &Args,
     scope: &CommitScope,
     uncommitted: &[String],
 ) -> Result<PlannedCheck> {
+    let (no_verify, defer_verify) = (args.no_verify, args.defer_verify || defer_verify_from_env());
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
     let label = file_label(&found.path);
     let doc = parse_doc_for_write(&bytes, &label, cfg)?;
-    let task = resolve_task_in_doc(&doc, task_input)?;
+    let task = resolve_task_in_doc(&doc, &args.task)?;
     let id = cfg.id_config.format_id(task.id);
     validate_transition(
         task,
@@ -219,6 +234,12 @@ fn plan_check(
         return Ok(PlannedCheck::Recorded(
             DoneCheck::NotChecked,
             CheckState::Waiting,
+        ));
+    }
+    if defer_verify {
+        return Ok(PlannedCheck::Recorded(
+            DoneCheck::Deferred,
+            CheckState::Deferred,
         ));
     }
     Ok(PlannedCheck::Run {

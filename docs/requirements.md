@@ -1565,9 +1565,10 @@ the check itself.
     | `verify_when = "wave"`: it runs later | `verify: not run yet (todo verify --wave runs it)` | `"waiting"` |
     | `verify = false` | `verify: not run (verify = false in todo.toml)` | `"off"` |
     | `done --no-verify --force` | `verify: skipped (--no-verify)` | `"skipped"` |
+    | `done --defer-verify` (from v1.4, R-VERIFY-4) | `verify: deferred (todo verify --wave runs it)` | `"deferred"` |
     | the task has no `verify` command | no line | `"none"` |
 
-    `--no-verify` counts first, then `verify = false`, then the mode. A check that failed or could
+    `--no-verify` counts first, then `verify = false`, then the mode, then `--defer-verify`. A check that failed or could
     not start refuses `done` as before (`VERIFY_FAILED`, `VERIFY_NOT_RUN`, R-VERIFY-1), so it has
     no line here.
   - `verify --wave --json`: each object of `failed` also carries `timed_out`, as the
@@ -1577,6 +1578,21 @@ the check itself.
     and `plan` still list done tasks that have a `verify` command and no `verified` line
     (R-VERIFY-2). `drop` and the operations of `apply` print what they printed before.
   - A test covers each of the five cases, in text and in JSON.
+
+- **R-VERIFY-4 COULD** From v1.4 a task can be finished with its check left for later, without
+  `--force` (GitHub issue 2). A workflow that forbids running tests at the moment of `done` (the
+  CODE phase of `phase`) had only `--no-verify --force`, which also overrides another agent's claim
+  and the file-scope checks.
+  - `done <task> --defer-verify`, or `TODO_DEFER_VERIFY=1` (`1`, `true` or `yes`) in the
+    environment for every `done`, finishes the task without running its `verify` command and
+    without `--force`. All other rules (R-WRITE-9, R-SCOPE-2, R-SCOPE-3) still apply.
+  - It writes no `verified` line and adds the note `verify deferred`. So the check is still owed:
+    `check` and `plan` list the task, and `todo verify --wave` runs it later and records the result
+    (R-VERIFY-2). The flag conflicts with `--no-verify` (exit 2, `USAGE`).
+  - It changes nothing where no command would have run: a task without `verify`, `verify = false`
+    and `verify_when = "wave"` behave as before, and `--no-verify --force` is unchanged.
+  - A test covers the flag, the environment variable, the JSON `check`, the later wave check and
+    the conflict.
 
 ### 5.29 Giving a task back — STUCK
 

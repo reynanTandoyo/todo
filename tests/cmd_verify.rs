@@ -519,6 +519,86 @@ fn no_verify_needs_force_and_then_leaves_a_forced_note() {
 }
 
 #[test]
+fn defer_verify_finishes_without_force_and_the_wave_check_runs_it_later() {
+    let tmp = TempDir::new().unwrap();
+    let body = claimed_with_verify(&marker_check("ran.txt"));
+    let (home, work, todo_file) = setup_proj(&tmp, &body);
+
+    let out = todo(
+        &home,
+        &work,
+        &["done", "T-001", "--agent", "alice", "--defer-verify"],
+    );
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    assert!(
+        stdout_text(&out).contains("verify: deferred (todo verify --wave runs it)"),
+        "{}",
+        stdout_text(&out)
+    );
+    assert!(!work.join("ran.txt").exists(), "the check ran");
+    let text = without_stamps(&read_text(&todo_file));
+    assert!(text.contains("- status: done\n"), "{text}");
+    assert!(!text.contains("verified:"), "{text}");
+    assert!(
+        text.contains("- note (2026-11-15, alice): verify deferred\n"),
+        "{text}"
+    );
+    assert!(!text.contains("forced"), "{text}");
+
+    // The check is still owed, so the wave check runs it and records the pass.
+    let out = todo(&home, &work, &["verify", "--wave", "--agent", "alice"]);
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    assert!(work.join("ran.txt").exists(), "the wave check did not run");
+    let text = without_stamps(&read_text(&todo_file));
+    assert!(text.contains("- verified: 2026-11-15\n"), "{text}");
+}
+
+#[test]
+fn todo_defer_verify_in_the_environment_defers_and_json_says_deferred() {
+    let tmp = TempDir::new().unwrap();
+    let body = claimed_with_verify(&marker_check("ran.txt"));
+    let (home, work, _todo_file) = setup_proj(&tmp, &body);
+
+    let out = run_todo(
+        &home,
+        &work,
+        &["--json", "done", "T-001", "--agent", "alice"],
+        &[("TODO_TEST_NOW", NOW), ("TODO_DEFER_VERIFY", "1")],
+    )
+    .unwrap();
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    let json = parse_json(&out.stdout);
+    assert_eq!(json["data"]["check"], "deferred", "{json}");
+    assert!(!work.join("ran.txt").exists(), "the check ran");
+}
+
+#[test]
+fn defer_verify_cannot_be_combined_with_no_verify() {
+    let tmp = TempDir::new().unwrap();
+    let body = claimed_with_verify(pass_check());
+    let (home, work, todo_file) = setup_proj(&tmp, &body);
+
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "done",
+            "T-001",
+            "--agent",
+            "alice",
+            "--defer-verify",
+            "--no-verify",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2), "stderr: {}", stderr_text(&out));
+    assert_eq!(
+        read_text(&todo_file),
+        body,
+        "a refused done changes nothing"
+    );
+}
+
+#[test]
 fn the_output_of_a_passing_check_never_breaks_json() {
     let tmp = TempDir::new().unwrap();
     let body = claimed_with_verify(&chatty_check());

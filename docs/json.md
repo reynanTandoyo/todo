@@ -923,6 +923,7 @@ The text output says the same in one line after `<ID>: done ok`:
 | `"waiting"` | `verify_when = "wave"`: `todo verify --wave` runs it later | `verify: not run yet (todo verify --wave runs it)` |
 | `"off"` | `verify = false` in `todo.toml`: nothing runs | `verify: not run (verify = false in todo.toml)` |
 | `"skipped"` | `done --no-verify --force`: the check was skipped | `verify: skipped (--no-verify)` |
+| `"deferred"` | `done --defer-verify` (from todo 1.4): `todo verify --wave` runs it later | `verify: deferred (todo verify --wave runs it)` |
 | `"none"` | the task has no `verify` command | no line |
 
 `drop` has no `check`. A `done` whose check passed looks like this; the example leaves out the rest of the

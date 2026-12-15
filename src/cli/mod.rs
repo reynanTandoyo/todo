@@ -464,6 +464,8 @@ pub(crate) enum CheckState {
     Off,
     /// `done --no-verify --force`: the check was skipped.
     Skipped,
+    /// `done --defer-verify`: the command was left for `todo verify --wave`.
+    Deferred,
     /// The task has no `verify` command, so there is no check to report.
     NoCommand,
 }
@@ -476,6 +478,7 @@ impl CheckState {
             Self::Waiting => "waiting",
             Self::Off => "off",
             Self::Skipped => "skipped",
+            Self::Deferred => "deferred",
             Self::NoCommand => "none",
         }
     }
@@ -487,6 +490,7 @@ impl CheckState {
             Self::Waiting => Some("verify: not run yet (todo verify --wave runs it)"),
             Self::Off => Some("verify: not run (verify = false in todo.toml)"),
             Self::Skipped => Some("verify: skipped (--no-verify)"),
+            Self::Deferred => Some("verify: deferred (todo verify --wave runs it)"),
             Self::NoCommand => None,
         }
     }
