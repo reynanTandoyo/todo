@@ -182,6 +182,8 @@ each row: one key per name given, the field as written or `null`. Without `--fie
 
 ### `todo show <task> --json` (`todo.show.v1`)
 
+From todo 1.4 `todo show T-001 T-002 --json` returns `data` as `{"tasks": [...]}`, one object of the shape below per ID, in the order given. One ID keeps the shape below.
+
 `data` is the Shared `TaskJson` shape, for the milestone `T-011`. The fixture has a parent milestone (`T-010`), a dependency (`T-003`), a dependent (`T-020`), a question about it (`T-005`) and a task below it (`T-012`):
 
 ```json

@@ -22,6 +22,8 @@ GitHub issue 2. The file format stays version 3.
 - `todo align --branch main` reports a done task whose `commit` is not on that branch
   (`COMMIT_NOT_ON_BRANCH`), and a `COMMIT_MISSING` finding names the commits whose subject starts
   with the task's ID as `suggested` (`R-GIT-1`, GitHub issue 3, T-294).
+- `todo show T-001 T-002 ...` reads several tasks in one call; `--json` returns `data.tasks` for
+  more than one ID and keeps the old shape for one (`R-READ-2`, GitHub issue 3, T-295).
 
 ## [1.3.0] - 2026-11-30
 

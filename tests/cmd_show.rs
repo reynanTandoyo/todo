@@ -251,3 +251,36 @@ fn show_json_and_schema_list_attempts_and_verified_as_task_fields() {
     assert!(fields.contains(&"attempts".to_string()), "{fields:?}");
     assert!(fields.contains(&"verified".to_string()), "{fields:?}");
 }
+
+#[test]
+fn show_with_several_ids_reads_them_in_one_call_and_one_unknown_id_fails_all() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_fixture_proj(&tmp, "clean_basic.md");
+
+    let one = common::run_todo(&home, &work, &["--json", "show", "T-001"], &[]).unwrap();
+    let two = common::run_todo(&home, &work, &["--json", "show", "T-004"], &[]).unwrap();
+    let both = common::run_todo(&home, &work, &["--json", "show", "T-004", "T-001"], &[]).unwrap();
+    assert!(both.status.success(), "stderr: {}", stderr_text(&both));
+    let (one, two, both) = (
+        parse_json(&one.stdout),
+        parse_json(&two.stdout),
+        parse_json(&both.stdout),
+    );
+    let tasks = both["data"]["tasks"].as_array().unwrap();
+    assert_eq!(tasks.len(), 2, "{both}");
+    assert_eq!(tasks[0], two["data"], "the first is T-004, as given");
+    assert_eq!(tasks[1], one["data"]);
+    assert!(one["data"].get("tasks").is_none(), "one ID keeps its shape");
+
+    let text = common::run_todo(&home, &work, &["show", "T-004", "T-001"], &[]).unwrap();
+    let text = stdout_text(&text);
+    assert!(text.starts_with("### T-004"), "{text}");
+    assert!(text.contains("\n\n### T-001"), "{text}");
+
+    let bad = common::run_todo(&home, &work, &["show", "T-001", "T-999"], &[]).unwrap();
+    assert_eq!(bad.status.code(), Some(1));
+    assert!(
+        stdout_text(&bad).is_empty(),
+        "nothing is printed for a failed call"
+    );
+}

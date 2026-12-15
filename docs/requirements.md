@@ -281,9 +281,12 @@ by task commands; only the format and tool lines are kept up to date (R-VER-1, R
   is the field as written or `null`; any field of the file works, `commit`, `verify` and `files`
   included. Without `--fields` the key is absent, and the text output does not change. One call
   replaces one `show` per task. Read commands never take the write lock.
-- **R-READ-2 MUST** `show <task>` prints the task exactly as it appears in the file. With `--json` it
+- **R-READ-2 MUST** `show <task>` (from v1.4, one or more IDs; GitHub issue 3) prints the task exactly as it appears in the file. With `--json` it
   returns every field, the notes, unknown fields, the section, the line numbers, the dependencies
   with their status, and the tasks that depend on it.
+  With several IDs the blocks follow one another with a blank line between, and `--json` returns
+  `data.tasks`, an array of the objects of the single form, in the order given; one ID keeps the
+  single shape. One unknown ID fails the whole call (exit 1, `NOT_FOUND`) and prints nothing.
 - **R-READ-3 MUST** `next` returns the task to take: status `open`, or `claimed` with a stale claim;
   every dependency finished (R-DEP-1); of kind task, so never a milestone, question or idea
   (R-KIND-3); highest priority first, then earliest in the file. Milestones add to readiness and
