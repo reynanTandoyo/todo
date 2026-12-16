@@ -96,6 +96,9 @@ struct WaveJson<'a> {
     passed: &'a [String],
     failed: Vec<FailedJson<'a>>,
     given_back: &'a [String],
+    /// Tasks whose `verify` line is a hand check: not run, not given back (`R-VERIFY-7`).
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    manual: &'a [String],
 }
 
 /// Runs `todo verify <task>` or `todo verify --wave`.
@@ -119,6 +122,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 /// `todo verify <task>`: runs the command and reports it. Writes nothing to TODO.md.
 fn check_one(out: &mut Output, found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Result<()> {
     let (id, command) = read_verify_line(found, cfg, task_input)?;
+    if verify::is_manual(&command) {
+        return Err(verify::not_run_error(
+            &id,
+            "its verify line is a hand check (it starts with manual), not a command",
+        ));
+    }
     let log = log_of(found, &id)?;
     match run_in_folder(found, cfg, &command, &log)? {
         CheckOutcome::Passed => {
@@ -214,6 +223,22 @@ fn check_wave(
         return report_dry_run(out, "would_check", "check", &ids);
     }
 
+    // A hand check is never run and never given back (R-VERIFY-7); it is listed.
+    let manual: Vec<String> = doc
+        .tasks
+        .iter()
+        .filter(|task| in_scope(&cfg.id_config.format_id(task.id)))
+        .filter(|task| {
+            let hand = task.verify.as_deref().is_some_and(verify::is_manual);
+            if retry {
+                hand && task.is_given_back_by_verify()
+            } else {
+                hand && task.status == Status::Done && task.field_value("verified").is_none()
+            }
+        })
+        .map(|task| cfg.id_config.format_id(task.id))
+        .collect();
+
     let mut passed: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Failure)> = Vec::new();
     for (id, command) in &pending {
@@ -263,15 +288,18 @@ fn check_wave(
                 })
                 .collect(),
             given_back: &given_back,
+            manual: &manual,
         };
         out.emit_json_ok(META.name, &json);
-    } else if pending.is_empty() && retry {
+    } else if pending.is_empty() && retry && manual.is_empty() {
         out.write_line("nothing to retry: no blocked task was given back by a failed check");
-    } else if pending.is_empty() {
+    } else if pending.is_empty() && manual.is_empty() {
         out.write_line("nothing to check: no done task has a verify command and no verified line");
     } else {
         let what = if retry { "given-back" } else { "done" };
-        out.write_line(&format!("checked {} {what} task(s)", pending.len()));
+        if !pending.is_empty() {
+            out.write_line(&format!("checked {} {what} task(s)", pending.len()));
+        }
         if !passed.is_empty() && retry {
             out.write_line(&format!("passed, done again: {}", passed.join(", ")));
         } else if !passed.is_empty() {
@@ -284,6 +312,12 @@ fn check_wave(
             out.write_line(&format!(
                 "given back (blocked, as stuck): {}",
                 given_back.join(", ")
+            ));
+        }
+        if !manual.is_empty() {
+            out.write_line(&format!(
+                "manual (hand check, not run): {}",
+                manual.join(", ")
             ));
         }
     }

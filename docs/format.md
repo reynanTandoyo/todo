@@ -263,6 +263,7 @@ Notes the tool writes itself:
 | `verify --wave`, on a task whose command failed | `stuck — verify failed after done: <last lines of the output>` (from 1.5: the last three non-empty lines joined with ` | `, at most 300 characters) |
 | `done --no-verify --force` | `forced done without verify` |
 | `done --defer-verify` (from todo 1.4) | `verify deferred` |
+| `done` on a hand check, a `verify` line that starts with `manual` (from todo 1.7) | `manual check, confirmed by <agent>` |
 | `done --force` with a commit outside the task's files | `forced done outside files: <files>` |
 | `done --force` while the task's files hold changes the commit does not hold (from todo 1.2) | `forced done with uncommitted changes: <files>` |
 | `claim --force` of a task whose files another agent holds | `forced claim (files held by <ID>)` |

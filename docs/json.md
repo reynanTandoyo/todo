@@ -929,6 +929,7 @@ The text output says the same in one line after `<ID>: done ok`:
 | `"off"` | `verify = false` in `todo.toml`: nothing runs | `verify: not run (verify = false in todo.toml)` |
 | `"skipped"` | `done --no-verify --force`: the check was skipped | `verify: skipped (--no-verify)` |
 | `"deferred"` | `done --defer-verify` (from todo 1.4): `todo verify --wave` runs it later | `verify: deferred (todo verify --wave runs it)` |
+| `"manual"` | the `verify` line is a hand check, it starts with `manual` (from todo 1.7): nothing ran | `verify: manual (a hand check, not run)` |
 | `"none"` | the task has no `verify` command | no line |
 
 `drop` has no `check`. A `done` whose check passed looks like this; the example leaves out the rest of the
@@ -974,6 +975,8 @@ reaches the JSON; it is in the log file.
 `verify --retry-given-back` (from todo 1.5, `R-VERIFY-5`) prints the same `data` for the tasks that a failed check gave back and that are still blocked: `passed` lists the tasks made `done` again, `failed` the ones whose check still fails (nothing is written for them), and `given_back` is empty. `list --given-back --json` keeps only those tasks in `data.tasks`.
 
 `verify --wave --only <IDS>` and `verify --retry-given-back --only <IDS>` (from todo 1.6, `R-VERIFY-6`) print the same `data` for the listed tasks only. With `--dry-run` they print `data` with `dry_run: true` and `would_check` (the IDs that would run) and run nothing. `verify --mark-verified` prints `data.marked` (the IDs it wrote `verified` on), or with `--dry-run` `dry_run: true` and `would_mark`.
+
+`verify --wave` and `verify --retry-given-back` also print `manual` (from todo 1.7, `R-VERIFY-7`): the IDs whose `verify` line is a hand check, which is never run or given back; the key is left out when there are none.
 
 `verify --wave` prints `data` with `checked` (the number of done tasks that were checked), `passed`
 (the IDs that passed), `failed` (one object per failed task: `task`, `exit_code`, `last_line`, `timed_out` and

@@ -1607,6 +1607,7 @@ the check itself.
     | `verify = false` | `verify: not run (verify = false in todo.toml)` | `"off"` |
     | `done --no-verify --force` | `verify: skipped (--no-verify)` | `"skipped"` |
     | `done --defer-verify` (from v1.4, R-VERIFY-4) | `verify: deferred (todo verify --wave runs it)` | `"deferred"` |
+    | a hand check (from v1.7, R-VERIFY-7) | `verify: manual (a hand check, not run)` | `"manual"` |
     | the task has no `verify` command | no line | `"none"` |
 
     `--no-verify` counts first, then `verify = false`, then the mode, then `--defer-verify`. A check that failed or could
@@ -1634,6 +1635,22 @@ the check itself.
     and `verify_when = "wave"` behave as before, and `--no-verify --force` is unchanged.
   - A test covers the flag, the environment variable, the JSON `check`, the later wave check and
     the conflict.
+
+- **R-VERIFY-7 COULD** From v1.7 a `verify` line that is a hand check is recorded, never run (GitHub
+  issue 6). `done` ran `Manual on the installed app` in a shell, which failed with "not recognized",
+  and a wave gave the task back as stuck.
+  - A line is a hand check when it starts with `manual` in any case and the next character is not a
+    letter, a digit or `_`: `Manual on the app`, `manual: follow the steps` and `MANUAL` are,
+    `manualtest.sh` is not.
+  - `done` on such a task runs no command, adds the note `manual check, confirmed by <agent>`, writes
+    no `verified` line, and reports `check: "manual"` (text `verify: manual (a hand check, not run)`,
+    R-VERIFY-3). `--no-verify`, `verify = false` and `--force` rules are unchanged; a hand check
+    takes the place of `verify_when = "wave"` and `--defer-verify` for that task.
+  - `verify --wave` and `verify --retry-given-back` never run it and never give it back. They list
+    such tasks (text `manual (hand check, not run): T-1, T-2`; JSON `data.manual`, left out when
+    empty). `verify <task>` on it exits 5 (`VERIFY_NOT_RUN`) and says it is a hand check. `plan`
+    and `check` do not count it as a check that is still owed.
+  - A test covers the three spellings, the near miss, the wave and the single check.
 
 - **R-VERIFY-5 COULD** From v1.5 tasks that a failed check gave back are found and closed in bulk
   (GitHub issue 4); each needed four commands before.

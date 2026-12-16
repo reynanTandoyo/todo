@@ -6,6 +6,9 @@ All notable changes to `todo` are documented in this file.
 
 ### Changed
 
+- A `verify` line that starts with `manual` is a hand check: `done` records the note `manual check,
+  confirmed by <agent>` and runs no shell, and `verify --wave` skips it and lists it as `manual`
+  instead of giving the task back (`R-VERIFY-7`, GitHub issue 6).
 - A `files` line that says `none`, `-` or `—`, or `none (remark)`, means no files: `done` needs no
   `--commit` for it and no scope check runs (`R-SCOPE-4`, GitHub issue 8).
 

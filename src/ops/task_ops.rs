@@ -58,6 +58,9 @@ pub enum DoneCheck<'a> {
     /// `done --defer-verify`: the command is left for `todo verify --wave`; the note
     /// `verify deferred` says so, and the task gets no `verified` line.
     Deferred,
+    /// The `verify` line is a hand check (`R-VERIFY-7`): nothing ran; the note `manual check,
+    /// confirmed by <agent>` says so, and the task gets no `verified` line.
+    Manual,
     /// The command passed; the task gets `verified` with today's date.
     Passed {
         /// The command that passed. It must still be the task's `verify` line when the change is
@@ -576,6 +579,13 @@ impl TaskOp<'_> {
         } = self
         {
             builder.add_note(&date, agent, "verify deferred");
+        }
+        if let Self::Done {
+            check: DoneCheck::Manual,
+            ..
+        } = self
+        {
+            builder.add_note(&date, agent, &format!("manual check, confirmed by {agent}"));
         }
         let note = match *self {
             Self::Done { note, .. } => Some(note_with("done", note)),

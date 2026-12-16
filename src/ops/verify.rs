@@ -93,7 +93,22 @@ pub enum CheckOutcome {
 /// them; the one rule is here so that they cannot disagree.
 #[must_use]
 pub fn awaits_verified(task: &Task) -> bool {
-    task.status == Status::Done && task.verify.is_some() && task.field_value("verified").is_none()
+    task.status == Status::Done
+        && task.verify.as_deref().is_some_and(|line| !is_manual(line))
+        && task.field_value("verified").is_none()
+}
+
+/// Whether a `verify` line is a hand check, not a command (`R-VERIFY-7`): after trimming it starts
+/// with `manual` in any case, and the next character is not a letter or a digit. `Manual on the
+/// installed app` and `manual: follow the steps` match; `manualtest.sh` does not.
+#[must_use]
+pub fn is_manual(line: &str) -> bool {
+    let text = line.trim_start();
+    let Some(head) = text.get(..6) else {
+        return false;
+    };
+    head.eq_ignore_ascii_case("manual")
+        && !text[6..].starts_with(|c: char| c.is_alphanumeric() || c == '_')
 }
 
 /// The log file of one task's check: `<state folder>/verify/<ID>.log` (`R-VERIFY-1`).
@@ -415,5 +430,28 @@ mod tests {
         )
         .unwrap();
         assert_eq!(failed_checks_since_restart(&doc.tasks[0]), 0);
+    }
+
+    #[test]
+    fn a_verify_line_that_starts_with_manual_is_a_hand_check() {
+        for line in [
+            "manual",
+            "Manual on the installed app (Windows 11)",
+            "manual: follow the steps",
+            "  MANUAL - look at it",
+            "manual.",
+        ] {
+            assert!(is_manual(line), "{line}");
+        }
+        for line in [
+            "manualtest.sh",
+            "manual_check --all",
+            "cargo test",
+            "a manual step",
+            "man",
+            "",
+        ] {
+            assert!(!is_manual(line), "{line}");
+        }
     }
 }

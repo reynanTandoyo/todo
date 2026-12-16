@@ -255,6 +255,12 @@ fn plan_check(
             CheckState::Off,
         ));
     }
+    if verify::is_manual(verify_line) {
+        return Ok(PlannedCheck::Recorded(
+            DoneCheck::Manual,
+            CheckState::Manual,
+        ));
+    }
     if cfg.verify_when == VerifyWhen::Wave {
         return Ok(PlannedCheck::Recorded(
             DoneCheck::NotChecked,
