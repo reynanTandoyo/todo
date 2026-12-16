@@ -2444,21 +2444,23 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-16, claude-main): done — verify --only, --dry-run, --mark-verified
 
 ### T-302 · GitHub issues 6 to 10: hand checks, long builds, files none, closing a blocked task, todo version
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1 · type: milestone
 - goal: A hand step closes without a shell, a build in a verify line is caught before it runs, files: none means no files, a task blocked on purpose closes in one step, and todo version exists.
 - summary: Five small gaps found by an agent that finishes hand-check tasks: todo no longer runs a hand check as a command, warns about long builds, understands that no files means no files, closes a blocked task in one step, and answers todo version.
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — issues 6 to 10 fixed
 
 ### T-303 · todo version prints the version like todo --version (issue 10)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issue 10: scripts that call 'tool version' across tools fail on todo
 - summary: todo gets a version command that prints the same as --version, in text and in JSON.
-- files: src/cli/version.rs,src/cli/mod.rs,tests/cmd_version.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
+- files: src/cli/version.rs,src/cli/mod.rs,tests/cmd_version.rs,tests/snapshots/cli_basic__cli_overview_json.snap,docs/requirements.md,docs/json.md,CHANGELOG.md
 - read: src/cli/stuck.rs,src/cli/mod.rs
 - steps:
   1. Add src/cli/version.rs with META, an empty Args and run(); register it in src/cli/mod.rs next to the other commands (see how stuck is registered).
@@ -2467,12 +2469,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Add the command to docs/requirements.md (REL-7: 'todo version' is the same as '--version'), docs/json.md, and CHANGELOG.md under Unreleased.
 - accept: todo version prints the version and exits 0; todo version --json returns the version and commit.
 - verify: cargo test --test cmd_version --test cmd_schema
+- verified: 2026-12-16
+- commit: 43f643f
 - reqs: REL-7
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — todo version added, same output as --version
 
 ### T-304 · files: none and files: — mean no files (issue 8)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issue 8: 'files: none (hand step)' was read as a file list and demanded --commit
@@ -2487,12 +2493,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Document the rule in docs/requirements.md (R-SCOPE-4) and docs/format.md section 19; add a CHANGELOG line.
 - accept: todo done on a task with 'files: none (...)' finishes without --commit; a real file list still needs it.
 - verify: cargo test --test cmd_done_files_none --lib
+- verified: 2026-12-16
+- commit: ffc9702
 - reqs: R-SCOPE-4
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — files: none (...) is read as no files
 
 ### T-305 · A manual verify line is a hand check: done records it, the wave skips it (issue 6)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issue 6: done ran 'Manual on the installed app' in a shell, and a wave gave the task back
@@ -2508,13 +2518,19 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Write tests/cmd_manual_verify.rs: done on 'Manual on the installed app' runs no shell and writes the note; a wave leaves such a task done and lists it; 'manual: follow the steps' also matches; a non-manual failing check is still given back.
   6. Update docs/requirements.md (R-VERIFY-7, and the R-VERIFY-3 table with 'manual'), docs/format.md (note table), docs/json.md (check value and data.manual), CHANGELOG.md.
 - accept: done on a task whose verify starts with Manual runs no shell and finishes with the note; verify --wave does not give such a task back and lists it.
-- verify: cargo test --test cmd_manual_verify --test cmd_verify
+- verify: cargo test --all-features --test cmd_manual_verify --test cmd_verify
+- attempts: 1
+- verified: 2026-12-16
+- commit: 6c54772
 - reqs: R-VERIFY-7
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): verify failed — error: test failed, to rerun pass `--test cmd_verify`
+- note (2026-12-16, claude-main): done — manual verify lines are recorded, never run
 
 ### T-306 · todo check and set warn about verify lines that are not runnable commands (issue 6, 7)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issues 6 and 7: free text, or a command chained with free text, in a verify line fails or runs the wrong thing
@@ -2530,19 +2546,23 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Add unit tests for the lint (a free-text sentence, 'pnpm build:custom; manual live checklist above', a real program, a builtin, a path) and tests/cmd_set_verify_warning.rs; extend tests/cmd_check.rs by one case.
   6. Document it in docs/requirements.md (R-CHECK-1) and CHANGELOG.md.
 - accept: todo check and todo set --verify warn about a verify line that is free text or chains a command with free text; nothing is refused.
-- verify: cargo test --test cmd_check --test cmd_set_verify_warning --lib
+- verify: cargo test --all-features --test cmd_check --test cmd_set_verify_warning --lib
+- verified: 2026-12-16
+- commit: 8f99075
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — check and set warn about verify lines that are free text
 
 ### T-307 · verify_refuse: done refuses a verify line that builds or installs (issue 7)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issue 7: a verify line ran an 18-minute release build inside a simple done
 - summary: done stops before running a check that matches a long-build pattern from todo.toml, and says how to go on.
 - depends: T-306
-- files: src/ops/config.rs,src/ops/verify_lint.rs,src/cli/done.rs,src/cli/check.rs,tests/cmd_long_verify.rs,docs/requirements.md,docs/format.md,CHANGELOG.md
+- files: src/ops/config.rs,src/ops/verify_lint.rs,src/cli/done.rs,src/cli/check.rs,src/error.rs,tests/cmd_long_verify.rs,tests/docs_exit_codes.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
 - read: src/ops/config.rs,src/cli/done.rs,docs/requirements.md
 - steps:
   1. In src/ops/config.rs add the todo.toml key verify_refuse (a list of strings, default: 'pnpm build', 'npm run build', 'yarn build', 'cargo build --release', 'msbuild', 'setup.exe', 'npm install', 'pnpm install', 'yarn install'); an empty list switches the refusal off. Unknown keys stay refused as before; list the key in the todo.toml table of docs/requirements.md.
@@ -2553,19 +2573,23 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Write tests/cmd_long_verify.rs: a verify containing 'pnpm build:custom' is refused by done and no command runs; --allow-long-verify runs it; --defer-verify finishes it; an empty verify_refuse list lets it run; a custom pattern from todo.toml matches.
   7. Update docs/requirements.md (R-VERIFY-8) and CHANGELOG.md.
 - accept: done on a task whose verify contains a build pattern stops before running it and names the pattern; --allow-long-verify runs it.
-- verify: cargo test --test cmd_long_verify --test cmd_check --test cmd_verify
+- verify: cargo test --all-features --test cmd_long_verify --test cmd_check --test cmd_verify
+- verified: 2026-12-16
+- commit: 9e422a3
 - reqs: R-VERIFY-8
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — done refuses long-build verify lines unless --allow-long-verify
 
 ### T-308 · done --from-blocked closes a task blocked on purpose in one step (issue 9)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · difficulty: 1
 - milestone: T-302
 - why: GitHub issue 9: closing a blocked hand-check task took unblock, claim and done
 - summary: One command unblocks, claims and finishes a blocked task and records why it was blocked.
 - depends: T-307
-- files: src/cli/done.rs,src/ops/task_ops.rs,src/ops/rules.rs,tests/cmd_done_from_blocked.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- files: src/cli/done.rs,src/cli/apply.rs,src/ops/task_ops.rs,src/ops/rules.rs,src/ops/mod.rs,tests/cmd_done_from_blocked.rs,docs/requirements.md,docs/format.md,CHANGELOG.md
 - read: src/ops/rules.rs,src/ops/task_ops.rs,src/cli/done.rs
 - steps:
   1. Add --from-blocked to the done arguments in src/cli/done.rs and a from_blocked flag to TaskOp::Done in src/ops/task_ops.rs.
@@ -2575,9 +2599,13 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Write tests/cmd_done_from_blocked.rs: a blocked task closes with 'done T-001 --from-blocked --note x'; both notes are in the file in order; a blocked task without the flag is still refused; an open task with the flag is refused.
   6. Update docs/requirements.md (R-WRITE-22), docs/format.md (note table) and CHANGELOG.md.
 - accept: One command closes a blocked task with a note, and the notes show it was blocked and then done.
-- verify: cargo test --test cmd_done_from_blocked --test cmd_done
+- verify: cargo test --all-features --test cmd_done_from_blocked --test cmd_done
+- verified: 2026-12-16
+- commit: fc7c663
 - reqs: R-WRITE-22
+- by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — done --from-blocked closes a blocked task in one step
 
 ## Questions
 

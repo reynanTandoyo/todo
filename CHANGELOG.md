@@ -4,6 +4,8 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.7.0] - 2026-12-16
+
 ### Changed
 
 - A `verify` line that starts with `manual` is a hand check: `done` records the note `manual check,
