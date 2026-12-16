@@ -196,7 +196,7 @@ first line of the file.
 | `summary` | free text for people: what the entry is about, in one or two plain sentences, without IDs or file names; allowed on every kind of entry and shown by the HTML report (from todo 1.0) | none; `check` warns about an unfinished task or milestone without one |
 | `final` | on a task above the target level: why it stays at that level on purpose | none |
 | `depends` | task IDs separated by commas; may name a milestone, which counts as finished when it is done or dropped | none |
-| `files` | the paths, folders and patterns the task may change, separated by commas (§19) | none; the task may change any file and holds none |
+| `files` | the paths, folders and patterns the task may change, separated by commas (§19); a value that says `none`, `-` or `—`, or `none (remark)`, means no files, as no line does (from todo 1.7) | none; the task may change any file and holds none |
 | `read` | the paths the worker should look at but not change, separated by commas (§19) | none |
 | `problem`, `fix`, `accept` | free text | none |
 | `steps` | numbered steps on the indented lines under `- steps:`; the field line itself has no value (see below) | none |

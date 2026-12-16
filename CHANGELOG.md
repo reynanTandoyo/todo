@@ -4,6 +4,11 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+### Changed
+
+- A `files` line that says `none`, `-` or `—`, or `none (remark)`, means no files: `done` needs no
+  `--commit` for it and no scope check runs (`R-SCOPE-4`, GitHub issue 8).
+
 ### Added
 
 - `todo version` prints the same line as `todo --version`, and `todo version --json` returns the version and

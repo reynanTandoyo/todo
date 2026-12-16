@@ -1734,6 +1734,16 @@ same checkout.
   - git is available when it is on `PATH` and the folder of `TODO.md` is inside a repository. A
     task without `files`, or a folder where git isn't available (NFR-5), behaves as before v0.8.
   - Tests use a temporary repository with one commit inside the scope and one outside.
+- **R-SCOPE-4 COULD** From v1.7 a `files` line that says the task has no files is read that way
+  (GitHub issue 8). A hand step with `files: none (hand step in the installed app)` was read as a
+  file list and `done` demanded `--commit`.
+  - `none`, `-`, `—` and `–`, and `none` followed by a space, `(` or `:` and a remark, in any case,
+    mean no files. `none.rs`, `none, src/a.rs` and `src/none` are file lists.
+  - Such a task holds no files (`next` and `waves` never hold another task back for it), needs no
+    `--commit`, and `done` runs no check of the commit against its files (R-SCOPE-2, R-SCOPE-3).
+    `show` and the report print the line as written.
+  - A test covers the four spellings, and a real file list that still needs the commit.
+
 - **R-SCOPE-3 COULD** From v1.2, `done --commit` checks that the commit holds the task's files as
   they are on disk. The `verify` command runs on the files on disk (R-VERIFY-1), so a worker that
   commits and then changes a file again, or forgets to add a new file, would otherwise record a

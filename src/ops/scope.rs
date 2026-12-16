@@ -34,13 +34,34 @@ pub struct ScopeEntry {
     kind: Kind,
 }
 
+/// Whether a `files` value says that the task has no files (`R-SCOPE-4`): `none`, `-`, `—` or `–`,
+/// or `none` followed by a space, `(` or `:` and a remark, such as `none (hand step in the app)`.
+/// Case does not matter. `none.rs` and `none, src/a.rs` are file lists.
+#[must_use]
+pub fn files_mean_none(value: &str) -> bool {
+    let text = value.trim().to_lowercase();
+    if matches!(text.as_str(), "none" | "-" | "\u{2014}" | "\u{2013}") {
+        return true;
+    }
+    text.strip_prefix("none")
+        .is_some_and(|rest| rest.starts_with([' ', '(', ':']))
+}
+
+/// The `files` of a task as a scope: `None` when it has no `files` line or the line says `none`
+/// (`R-SCOPE-4`), so the task holds no files, takes no lock and needs no commit for them.
+#[must_use]
+pub fn declared_files(files: Option<&str>) -> Option<&str> {
+    files.filter(|value| !files_mean_none(value))
+}
+
 /// The entries of a `files` value as written: one per comma-separated item, trimmed, without the
-/// empty items.
+/// empty items. A value that says `none` has no entries (`R-SCOPE-4`).
 pub fn raw_entries(value: &str) -> impl Iterator<Item = &str> {
+    let none = files_mean_none(value);
     value
         .split(',')
         .map(str::trim)
-        .filter(|item| !item.is_empty())
+        .filter(move |item| !none && !item.is_empty())
 }
 
 /// The entries of a `files` value, ready for comparison.
@@ -367,7 +388,7 @@ pub fn files_busy<'a>(
     now: DateTime<FixedOffset>,
     cfg: &OpsConfig,
 ) -> Vec<&'a Task> {
-    let Some(files) = task.files.as_deref() else {
+    let Some(files) = declared_files(task.files.as_deref()) else {
         return Vec::new();
     };
     let mine = parse_files(files);
@@ -488,7 +509,7 @@ pub fn check_done_commit(
     force: bool,
     id_str: &str,
 ) -> Result<Option<String>> {
-    let Some(files) = task.files.as_deref() else {
+    let Some(files) = declared_files(task.files.as_deref()) else {
         return Ok(None);
     };
     match scope {
@@ -540,7 +561,7 @@ pub fn check_done_committed(
     force: bool,
     id_str: &str,
 ) -> Result<Option<String>> {
-    let Some(files) = task.files.as_deref() else {
+    let Some(files) = declared_files(task.files.as_deref()) else {
         return Ok(None);
     };
     let entries = parse_files(files);
@@ -662,5 +683,36 @@ mod tests {
             "T-001",
         );
         assert_eq!(passed.unwrap(), None);
+    }
+
+    #[test]
+    fn a_files_value_that_says_none_means_no_files() {
+        for value in [
+            "none",
+            "None",
+            " NONE ",
+            "-",
+            "\u{2014}",
+            "\u{2013}",
+            "none (hand step in the installed app)",
+            "none: hand step",
+            "none for now",
+        ] {
+            assert!(files_mean_none(value), "{value}");
+            assert_eq!(raw_entries(value).count(), 0, "{value}");
+            assert!(parse_files(value).is_empty(), "{value}");
+            assert_eq!(declared_files(Some(value)), None, "{value}");
+        }
+        for value in [
+            "none.rs",
+            "none, src/a.rs",
+            "src/none",
+            "nonexistent/",
+            "src/a.rs",
+        ] {
+            assert!(!files_mean_none(value), "{value}");
+            assert_eq!(declared_files(Some(value)), Some(value), "{value}");
+        }
+        assert_eq!(declared_files(None), None);
     }
 }
