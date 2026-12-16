@@ -27,6 +27,8 @@ GitHub issue 2. The file format stays version 3.
 - `todo set T-001 --commit <hash>` corrects the commit of a done task after checking that the
   commit exists and stays inside the task's files, as `done --commit` does (`R-WRITE-20`, GitHub
   issue 3, T-296).
+- A test and `R-VERIFY-1` pin that a `verify` command starts with todo's own environment, unchanged
+  (GitHub issue 2: a `uv run` check that used the wrong Python could not be traced to todo, T-297).
 
 ## [1.3.0] - 2026-11-30
 

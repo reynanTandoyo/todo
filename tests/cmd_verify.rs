@@ -599,6 +599,37 @@ fn defer_verify_cannot_be_combined_with_no_verify() {
 }
 
 #[test]
+fn a_check_starts_with_the_environment_todo_was_started_with() {
+    let tmp = TempDir::new().unwrap();
+    let line = if cfg!(windows) {
+        "Set-Content -Path env.txt -Value \"$env:VIRTUAL_ENV|$env:UV_PROJECT_ENVIRONMENT\""
+    } else {
+        "echo \"$VIRTUAL_ENV|$UV_PROJECT_ENVIRONMENT\" > env.txt"
+    };
+    let body = claimed_with_verify(line);
+    let (home, work, _todo_file) = setup_proj(&tmp, &body);
+
+    let out = run_todo(
+        &home,
+        &work,
+        &["verify", "T-001", "--agent", "alice"],
+        &[
+            ("TODO_TEST_NOW", NOW),
+            ("VIRTUAL_ENV", "venv-of-the-caller"),
+            ("UV_PROJECT_ENVIRONMENT", "uv-env-of-the-caller"),
+        ],
+    )
+    .unwrap();
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    let seen = read_text(&work.join("env.txt"));
+    assert_eq!(
+        seen.trim(),
+        "venv-of-the-caller|uv-env-of-the-caller",
+        "the check must see todo's own environment, unchanged"
+    );
+}
+
+#[test]
 fn the_output_of_a_passing_check_never_breaks_json() {
     let tmp = TempDir::new().unwrap();
     let body = claimed_with_verify(&chatty_check());

@@ -1528,6 +1528,11 @@ the check itself.
     own process group, which `killpg` ends; on Windows the shell is in a Job Object that kills its
     processes when it closes. The same happens when the shell ends normally, so a check leaves no
     process behind (T-172).
+  - **Environment.** The command starts in the folder of the worktree that holds the task (see
+    above) with todo's own environment variables, unchanged: nothing is added, removed or
+    replaced, `VIRTUAL_ENV`, `PATH` and `UV_*` included, and the shell is started without its
+    profile (`pwsh -NoProfile`). So a check sees what the process that started `todo` sees, which
+    can differ from an interactive shell of the same user (GitHub issue 2, T-297). A test pins it.
   - **Output.** Standard output and standard error are captured and saved in full in the state
     folder (`verify/<ID>.log`, §7, replaced by each run); they never reach todo's own standard
     output, so `--json` stays one object (R-OUT-1). On a failure the text output shows the last
