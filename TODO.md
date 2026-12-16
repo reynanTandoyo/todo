@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.5.0 -->
+<!-- todo-tool: 1.6.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2442,6 +2442,142 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
 - note (2026-12-16, claude-main): done — verify --only, --dry-run, --mark-verified
+
+### T-302 · GitHub issues 6 to 10: hand checks, long builds, files none, closing a blocked task, todo version
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: milestone
+- goal: A hand step closes without a shell, a build in a verify line is caught before it runs, files: none means no files, a task blocked on purpose closes in one step, and todo version exists.
+- summary: Five small gaps found by an agent that finishes hand-check tasks: todo no longer runs a hand check as a command, warns about long builds, understands that no files means no files, closes a blocked task in one step, and answers todo version.
+- note (2026-12-16, claude-main): added
+
+### T-303 · todo version prints the version like todo --version (issue 10)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issue 10: scripts that call 'tool version' across tools fail on todo
+- summary: todo gets a version command that prints the same as --version, in text and in JSON.
+- files: src/cli/version.rs,src/cli/mod.rs,tests/cmd_version.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
+- read: src/cli/stuck.rs,src/cli/mod.rs
+- steps:
+  1. Add src/cli/version.rs with META, an empty Args and run(); register it in src/cli/mod.rs next to the other commands (see how stuck is registered).
+  2. In run(), print exactly what --version prints: 'todo <version> (<commit>)' as text, and with --json the same envelope as --version --json (command 'version', data.version, data.commit); reuse VersionJson and move it out of the DisplayVersion branch if needed.
+  3. Write tests/cmd_version.rs: 'todo version' exits 0 and prints the same line as 'todo --version'; 'todo version --json' has data.version equal to CARGO_PKG_VERSION; the command also appears in 'todo schema'.
+  4. Add the command to docs/requirements.md (REL-7: 'todo version' is the same as '--version'), docs/json.md, and CHANGELOG.md under Unreleased.
+- accept: todo version prints the version and exits 0; todo version --json returns the version and commit.
+- verify: cargo test --test cmd_version --test cmd_schema
+- reqs: REL-7
+- note (2026-12-16, claude-main): added
+
+### T-304 · files: none and files: — mean no files (issue 8)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issue 8: 'files: none (hand step)' was read as a file list and demanded --commit
+- summary: A files line that says none, or a dash, is read as no files, so a hand step finishes without a commit.
+- files: src/ops/scope.rs,src/ops/task_ops.rs,src/cli/done.rs,tests/cmd_done_files_none.rs,docs/requirements.md,docs/format.md,CHANGELOG.md
+- read: src/ops/scope.rs,docs/format.md
+- steps:
+  1. In src/ops/scope.rs add pub fn declared_files(files: Option<&str>) -> Option<&str> that returns None when the value, trimmed, is 'none', '-', '—' or '–', or starts with 'none' followed by a space, '(' or ':' (any case); otherwise the value itself.
+  2. Use declared_files in check_done_commit, check_done_committed, check_claim_files and every other place in src/ that reads task.files as a file scope (grep 'files' in src/ops and src/cli/waves.rs, brief.rs, next.rs); a task with files none holds no files, takes no lock and needs no commit.
+  3. Add unit tests for declared_files (none, None, 'none (hand step in the installed app)', —, -, 'none.rs' must stay a file list).
+  4. Write tests/cmd_done_files_none.rs: a task with 'files: none (hand step)' and difficulty 1 finishes with 'todo done T-001 --note x' and no --commit; a task with 'files: nonexistent.rs' still needs --commit.
+  5. Document the rule in docs/requirements.md (R-SCOPE-4) and docs/format.md section 19; add a CHANGELOG line.
+- accept: todo done on a task with 'files: none (...)' finishes without --commit; a real file list still needs it.
+- verify: cargo test --test cmd_done_files_none --lib
+- reqs: R-SCOPE-4
+- note (2026-12-16, claude-main): added
+
+### T-305 · A manual verify line is a hand check: done records it, the wave skips it (issue 6)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issue 6: done ran 'Manual on the installed app' in a shell, and a wave gave the task back
+- summary: A verify line that starts with manual is a hand check that todo records but never runs.
+- depends: T-304
+- files: src/ops/verify.rs,src/cli/done.rs,src/cli/verify.rs,src/cli/mod.rs,src/ops/task_ops.rs,tests/cmd_manual_verify.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- read: src/cli/done.rs,src/ops/verify.rs,src/cli/verify.rs,src/ops/task_ops.rs
+- steps:
+  1. In src/ops/verify.rs add pub fn is_manual(line: &str) -> bool: after trimming, the line starts with 'manual' in any case and the next character is not a letter or digit (so 'Manual on the app', 'manual: steps' and 'MANUAL' match; 'manualtest.sh' does not).
+  2. Make awaits_verified return false for a task whose verify line is manual, so a wave never runs it and never gives it back.
+  3. In src/ops/task_ops.rs add DoneCheck::Manual (note 'manual check, confirmed by <agent>', no verified line) and in src/cli/mod.rs CheckState::Manual (word 'manual', line 'verify: manual (a hand check, not run)'). In plan_check in src/cli/done.rs return it for a manual line, after the no_verify and verify=false checks and before the wave and defer checks.
+  4. In check_wave (src/cli/verify.rs) collect the done tasks with a manual line and no verified line and list them: text 'manual (hand check, not run): T-1, T-2', JSON data.manual as an array (additive). 'todo verify <task>' on a manual line exits 5 VERIFY_NOT_RUN with 'is a hand check'.
+  5. Write tests/cmd_manual_verify.rs: done on 'Manual on the installed app' runs no shell and writes the note; a wave leaves such a task done and lists it; 'manual: follow the steps' also matches; a non-manual failing check is still given back.
+  6. Update docs/requirements.md (R-VERIFY-7, and the R-VERIFY-3 table with 'manual'), docs/format.md (note table), docs/json.md (check value and data.manual), CHANGELOG.md.
+- accept: done on a task whose verify starts with Manual runs no shell and finishes with the note; verify --wave does not give such a task back and lists it.
+- verify: cargo test --test cmd_manual_verify --test cmd_verify
+- reqs: R-VERIFY-7
+- note (2026-12-16, claude-main): added
+
+### T-306 · todo check and set warn about verify lines that are not runnable commands (issue 6, 7)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issues 6 and 7: free text, or a command chained with free text, in a verify line fails or runs the wrong thing
+- summary: todo warns when a verify line starts with a program that does not exist, or chains a command with plain text.
+- depends: T-305
+- files: src/ops/verify_lint.rs,src/cli/check.rs,src/cli/set.rs,tests/cmd_check.rs,tests/cmd_set_verify_warning.rs,docs/requirements.md,CHANGELOG.md
+- read: src/ops/verify_lint.rs,src/cli/check.rs,src/cli/set.rs
+- steps:
+  1. In src/ops/verify_lint.rs split a verify line into segments at ';', '&&', '||' and '|' (outside quotes) and skip a manual line (is_manual from T-305).
+  2. For each segment find its first word. Report 'not a command' when that word is not a shell builtin or keyword of the platform (a short fixed list), not a path, and not found on PATH (search PATH, and PATHEXT on Windows; write the search by hand, no new dependency). Report 'chains a command with plain text' when a later segment is not a command but an earlier one is.
+  3. Keep the lint a warning only: it never changes an exit code. Return the problems from verify_line_problems so warn_verify_lines in src/cli/check.rs prints them as it does the others.
+  4. In src/cli/set.rs, after 'set --verify' succeeds, print the same warnings on standard error (a warning, exit 0).
+  5. Add unit tests for the lint (a free-text sentence, 'pnpm build:custom; manual live checklist above', a real program, a builtin, a path) and tests/cmd_set_verify_warning.rs; extend tests/cmd_check.rs by one case.
+  6. Document it in docs/requirements.md (R-CHECK-1) and CHANGELOG.md.
+- accept: todo check and todo set --verify warn about a verify line that is free text or chains a command with free text; nothing is refused.
+- verify: cargo test --test cmd_check --test cmd_set_verify_warning --lib
+- reqs: R-CHECK-1
+- note (2026-12-16, claude-main): added
+
+### T-307 · verify_refuse: done refuses a verify line that builds or installs (issue 7)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issue 7: a verify line ran an 18-minute release build inside a simple done
+- summary: done stops before running a check that matches a long-build pattern from todo.toml, and says how to go on.
+- depends: T-306
+- files: src/ops/config.rs,src/ops/verify_lint.rs,src/cli/done.rs,src/cli/check.rs,tests/cmd_long_verify.rs,docs/requirements.md,docs/format.md,CHANGELOG.md
+- read: src/ops/config.rs,src/cli/done.rs,docs/requirements.md
+- steps:
+  1. In src/ops/config.rs add the todo.toml key verify_refuse (a list of strings, default: 'pnpm build', 'npm run build', 'yarn build', 'cargo build --release', 'msbuild', 'setup.exe', 'npm install', 'pnpm install', 'yarn install'); an empty list switches the refusal off. Unknown keys stay refused as before; list the key in the todo.toml table of docs/requirements.md.
+  2. In src/ops/verify_lint.rs add pub fn long_verify_pattern(line, patterns) -> Option<&str>: the first pattern that occurs in the line, compared in lower case.
+  3. In plan_check (src/cli/done.rs) refuse with a new error code VERIFY_TOO_LONG (exit 1) when a pattern matches, before the command runs, unless --allow-long-verify is given or the check is skipped, deferred or manual. The message names the pattern and suggests '--defer-verify' or '--no-verify --force'. Add --allow-long-verify to the done arguments.
+  4. Make 'todo check' warn about the same lines (a warning, exit unchanged). The key verify_timeout_seconds already is the timeout the issue asks for; say so in the docs and add nothing.
+  5. Add the error code to the list in docs/json.md and src/error.rs as the other codes are.
+  6. Write tests/cmd_long_verify.rs: a verify containing 'pnpm build:custom' is refused by done and no command runs; --allow-long-verify runs it; --defer-verify finishes it; an empty verify_refuse list lets it run; a custom pattern from todo.toml matches.
+  7. Update docs/requirements.md (R-VERIFY-8) and CHANGELOG.md.
+- accept: done on a task whose verify contains a build pattern stops before running it and names the pattern; --allow-long-verify runs it.
+- verify: cargo test --test cmd_long_verify --test cmd_check --test cmd_verify
+- reqs: R-VERIFY-8
+- note (2026-12-16, claude-main): added
+
+### T-308 · done --from-blocked closes a task blocked on purpose in one step (issue 9)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-302
+- why: GitHub issue 9: closing a blocked hand-check task took unblock, claim and done
+- summary: One command unblocks, claims and finishes a blocked task and records why it was blocked.
+- depends: T-307
+- files: src/cli/done.rs,src/ops/task_ops.rs,src/ops/rules.rs,tests/cmd_done_from_blocked.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- read: src/ops/rules.rs,src/ops/task_ops.rs,src/cli/done.rs
+- steps:
+  1. Add --from-blocked to the done arguments in src/cli/done.rs and a from_blocked flag to TaskOp::Done in src/ops/task_ops.rs.
+  2. In the change, accept a task whose status is blocked when from_blocked is set: it becomes done in one write, owned by the calling agent, without claimed. Without the flag a blocked task is refused as before (and --force still works as before). Read the blocker with blocked_reason() before the write.
+  3. Add two notes in this order: 'unblocked — closed from blocked: <the blocker reason>' and then the usual 'done — <note>', so the history shows blocked, then done. Refuse --from-blocked on a task that is not blocked (BAD_TRANSITION).
+  4. The check of the task's verify line, the commit rules and the scope rules run exactly as for an ordinary done.
+  5. Write tests/cmd_done_from_blocked.rs: a blocked task closes with 'done T-001 --from-blocked --note x'; both notes are in the file in order; a blocked task without the flag is still refused; an open task with the flag is refused.
+  6. Update docs/requirements.md (R-WRITE-22), docs/format.md (note table) and CHANGELOG.md.
+- accept: One command closes a blocked task with a note, and the notes show it was blocked and then done.
+- verify: cargo test --test cmd_done_from_blocked --test cmd_done
+- reqs: R-WRITE-22
+- note (2026-12-16, claude-main): added
 
 ## Questions
 
