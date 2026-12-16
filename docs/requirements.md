@@ -650,6 +650,7 @@ or with `--json` the task as it is after the change.
   | `verify_when` | `"done"` | `"done"`: `done` runs the command; `"wave"`: `todo verify --wave` runs it after the wave (R-VERIFY-2) |
   | `verify_timeout_seconds` | `300` | how long a `verify` command may run before it is stopped and counts as failed |
   | `verify_attempts` | `3` | failed checks after which `done` gives the task back (R-VERIFY-1) |
+  | `verify_refuse` | `["pnpm build", "npm run build", "yarn build", "cargo build --release", "msbuild", "setup.exe", "npm install", "pnpm install", "yarn install"]` | texts that mark a `verify` line as a long build or install; `done` refuses a line that contains one (compared in lower case) unless `--allow-long-verify` is given (R-VERIFY-8); `[]` switches the refusal off |
   | `verify_shell` | `[]` | the program and arguments that run a `verify` line, which is added as the last argument; empty: `pwsh -NoProfile -NonInteractive -Command` (else `powershell.exe` with the same arguments) on Windows, `sh -c` elsewhere |
   | `archive_file` | `"TODO-archive.md"` | archive file name |
   | `claim_ttl_hours` | `24` | when a claim becomes stale |
@@ -1658,6 +1659,21 @@ the check itself.
     empty). `verify <task>` on it exits 5 (`VERIFY_NOT_RUN`) and says it is a hand check. `plan`
     and `check` do not count it as a check that is still owed.
   - A test covers the three spellings, the near miss, the wave and the single check.
+
+- **R-VERIFY-8 COULD** From v1.7 `done` stops before it runs a `verify` line that builds or installs
+  (GitHub issue 7). A line `pnpm build:custom; manual live checklist` started a release build of
+  about 18 minutes inside a plain "close this task".
+  - `todo.toml` has `verify_refuse`, a list of texts (default in the table of §5.14); a line that
+    contains one of them in any case matches. An empty list switches the refusal off. A hand check
+    (R-VERIFY-7) never matches.
+  - `done` on a matching line is refused before any command runs with `VERIFY_TOO_LONG` (exit 1,
+    detail `pattern`). The message names the pattern and offers `--allow-long-verify` (run it),
+    `--defer-verify` (R-VERIFY-4) and `--no-verify --force`. Nothing is written.
+  - `check` warns, without changing its exit code, about each unfinished task whose `verify` line
+    matches. `verify` and `verify --wave` are not changed: they run what they are asked to run.
+  - The timeout the issue asks for already exists: `verify_timeout_seconds` (default 300).
+  - A test covers the refusal, `--allow-long-verify`, `--defer-verify`, an empty list, a custom
+    pattern and the `check` warning.
 
 - **R-VERIFY-5 COULD** From v1.5 tasks that a failed check gave back are found and closed in bulk
   (GitHub issue 4); each needed four commands before.

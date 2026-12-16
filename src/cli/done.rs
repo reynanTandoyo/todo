@@ -16,6 +16,7 @@ use crate::ops::commit_files::{resolve_commit, scope_of_commit, worktree_differe
 use crate::ops::identity::done_by;
 use crate::ops::scope::{CommitScope, check_done_commit, check_done_committed};
 use crate::ops::verify::{self, CheckOutcome};
+use crate::ops::verify_lint::long_verify_pattern;
 use crate::ops::{
     DoneCheck, OpsConfig, StatusCommand, TaskOp, VerifyWhen, file_label, parse_doc_for_write,
     resolve_task_in_doc, validate_transition,
@@ -61,6 +62,11 @@ pub struct Args {
     /// needs no `--force`. `TODO_DEFER_VERIFY=1` does the same for every `done`.
     #[arg(long, conflicts_with = "no_verify")]
     pub defer_verify: bool,
+
+    /// Run a `verify` line that matches a long-build pattern of `verify_refuse` in `todo.toml`
+    /// (a build or an install), which `done` otherwise refuses before running it.
+    #[arg(long)]
+    pub allow_long_verify: bool,
 }
 
 /// Whether `TODO_DEFER_VERIFY` asks every `done` to defer its check (`1`, `true` or `yes`).
@@ -272,6 +278,18 @@ fn plan_check(
             DoneCheck::Deferred,
             CheckState::Deferred,
         ));
+    }
+    if !args.allow_long_verify
+        && let Some(pattern) = long_verify_pattern(verify_line, &cfg.verify_refuse)
+    {
+        return Err(TodoError::new(
+            ErrorCode::VerifyTooLong,
+            format!(
+                "the verify line of {id} matches the long-build pattern \"{pattern}\" (verify_refuse), so it was not run; pass --allow-long-verify to run it, --defer-verify to run it later with todo verify --wave, or --no-verify --force to skip it"
+            ),
+        )
+        .with_task(id)
+        .with_detail("pattern", serde_json::json!(pattern)));
     }
     Ok(PlannedCheck::Run {
         id,

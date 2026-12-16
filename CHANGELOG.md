@@ -14,6 +14,11 @@ All notable changes to `todo` are documented in this file.
 
 ### Added
 
+- `verify_refuse` in `todo.toml` lists texts of a long build or install (default: `pnpm build`,
+  `npm run build`, `cargo build --release`, `setup.exe` and a few more). `done` refuses a `verify`
+  line that contains one before it runs, with the new error code `VERIFY_TOO_LONG`;
+  `--allow-long-verify` runs it, `--defer-verify` leaves it for later, and `todo check` warns about
+  it (`R-VERIFY-8`, GitHub issue 7).
 - `todo check` and `todo set --verify` warn when a `verify` line is not a command a shell can start,
   or chains a command with plain text, such as `pnpm build; manual live checklist` (`R-CHECK-1`,
   GitHub issues 6 and 7).

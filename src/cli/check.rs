@@ -23,7 +23,9 @@ use crate::lock::current_time;
 use crate::ops::identity::{mailmap_proper_names, repo_root};
 use crate::ops::scope::{outside_folder_reason, raw_entries};
 use crate::ops::verify::awaits_verified;
-use crate::ops::verify_lint::{verify_line_problems, verify_line_unrunnable};
+use crate::ops::verify_lint::{
+    long_verify_pattern, verify_line_problems, verify_line_unrunnable,
+};
 use crate::ops::waves::detail_gaps;
 use crate::ops::{
     DocWritePlan, OpsConfig, edit_doc_and_write, file_label, read_optional_archive,
@@ -198,7 +200,7 @@ pub(crate) fn collect_problems(
             warn_missing_summaries(&doc, &label, out);
 
             // 3g. Unfinished tasks whose `verify` line cannot work (warnings only; R-CHECK-1).
-            warn_verify_lines(&doc, &found.path, &label, out);
+            warn_verify_lines(&doc, &found.path, &cfg, &label, out);
 
             // 4. Dependency checks (missing IDs, dropped dependencies, cycles; R-DEP-3).
             check_dependencies(&doc, archive.as_ref(), &label, &mut problems);
@@ -403,7 +405,13 @@ fn warn_files_entries(doc: &Document, label: &str, out: &mut Output) {
 /// Warns about each unfinished task whose `verify` line runs in the wrong folder or names a file
 /// that is not there (`R-CHECK-1`). A file in the task's `files` is allowed, since the task
 /// creates it. Never changes the exit code.
-fn warn_verify_lines(doc: &Document, todo_path: &Path, label: &str, out: &mut Output) {
+fn warn_verify_lines(
+    doc: &Document,
+    todo_path: &Path,
+    cfg: &OpsConfig,
+    label: &str,
+    out: &mut Output,
+) {
     let Some(base) = todo_path.parent().filter(|p| !p.as_os_str().is_empty()) else {
         return;
     };
@@ -415,9 +423,13 @@ fn warn_verify_lines(doc: &Document, todo_path: &Path, label: &str, out: &mut Ou
             continue;
         };
         let files: Vec<&str> = task.files.as_deref().map(raw_entries).into_iter().flatten().collect();
+        let long = long_verify_pattern(line, &cfg.verify_refuse).map(|pattern| {
+            format!("it matches the long-build pattern \"{pattern}\" (verify_refuse); done will refuse it")
+        });
         let problems = verify_line_problems(line, base, &files)
             .into_iter()
-            .chain(verify_line_unrunnable(line));
+            .chain(verify_line_unrunnable(line))
+            .chain(long);
         for problem in problems {
             out.warn(format!(
                 "{label}:{}: {}: verify: {problem}",

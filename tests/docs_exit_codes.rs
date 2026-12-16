@@ -137,6 +137,21 @@ const VERIFY_BODY: &str = "\
 - verify: exit 1
 ";
 
+const LONG_VERIFY_BODY: &str = "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 2 -->
+# Fixture
+
+## Now
+
+### T-001 · First task
+- status: claimed
+- owner: alice
+- claimed: 2026-11-15T11:30:00+01:00
+- priority: P1 · difficulty: 2
+- verify: echo pnpm build
+";
+
 const AMBIGUOUS_BODY: &str = "\
 <!-- TEST FIXTURE: invented data, not a real task list -->
 <!-- todo-format: 2 -->
@@ -520,6 +535,14 @@ const ERROR_CASES: &[ErrorCase] = &[
         setup: Setup::Plain,
         before: &[],
         args: &["verify", "T-001", "--agent", "alice"],
+    },
+    ErrorCase {
+        code: "VERIFY_TOO_LONG",
+        todo: Some(LONG_VERIFY_BODY),
+        config: None,
+        setup: Setup::Plain,
+        before: &[],
+        args: &["done", "T-001", "--agent", "alice"],
     },
     ErrorCase {
         code: "VERIFY_NOT_RUN",

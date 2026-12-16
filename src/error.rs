@@ -132,6 +132,9 @@ pub enum ErrorCode {
     VerifyFailed,
     /// A `verify` command could not run: no shell could be started, or `verify = false` (R-VERIFY-1).
     VerifyNotRun,
+    /// The `verify` line of a task matches a long-build pattern of `verify_refuse`, so `done` stops
+    /// before running it (R-VERIFY-8).
+    VerifyTooLong,
 }
 
 impl ErrorCode {
@@ -166,6 +169,7 @@ impl ErrorCode {
             Self::UncommittedChanges => "UNCOMMITTED_CHANGES",
             Self::VerifyFailed => "VERIFY_FAILED",
             Self::VerifyNotRun => "VERIFY_NOT_RUN",
+            Self::VerifyTooLong => "VERIFY_TOO_LONG",
         }
     }
 
@@ -199,6 +203,7 @@ impl ErrorCode {
         Self::UncommittedChanges,
         Self::VerifyFailed,
         Self::VerifyNotRun,
+        Self::VerifyTooLong,
     ];
 
     /// Plain-English meaning of this error code, shown by `todo schema`.
@@ -254,6 +259,9 @@ impl ErrorCode {
             Self::VerifyNotRun => {
                 "A verify command could not run: no shell could be started, or verify = false in todo.toml."
             }
+            Self::VerifyTooLong => {
+                "The task's verify line matches a long-build pattern (verify_refuse in todo.toml), so done did not run it. Pass --allow-long-verify to run it, or --defer-verify to run it later."
+            }
         }
     }
 
@@ -277,7 +285,7 @@ impl ErrorCode {
             | Self::OutOfScope
             | Self::UncommittedChanges => ExitCode::Refused,
             Self::Busy | Self::LeaseHeld | Self::ChangedDuringWrite => ExitCode::Busy,
-            Self::VerifyFailed => ExitCode::Refused,
+            Self::VerifyFailed | Self::VerifyTooLong => ExitCode::Refused,
             Self::NoGitHistory | Self::VerifyNotRun => ExitCode::CheckError,
             Self::NoFile
             | Self::UnsafeFile

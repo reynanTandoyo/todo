@@ -232,6 +232,20 @@ pub fn verify_line_unrunnable(line: &str) -> Vec<String> {
     problems
 }
 
+/// The first of `patterns` that occurs in the `verify` line, compared in lower case: a line that
+/// starts a long build or an install (`verify_refuse`, `R-VERIFY-8`). A hand check never matches.
+#[must_use]
+pub fn long_verify_pattern<'a>(line: &str, patterns: &'a [String]) -> Option<&'a str> {
+    if crate::ops::verify::is_manual(line) {
+        return None;
+    }
+    let lower = line.to_lowercase();
+    patterns
+        .iter()
+        .map(String::as_str)
+        .find(|pattern| !pattern.is_empty() && lower.contains(&pattern.to_lowercase()))
+}
+
 /// Adds a problem when `path` (relative to the folder the command runs in) is not a file and the
 /// task's `files` do not name it.
 fn check_file(

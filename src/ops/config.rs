@@ -31,6 +31,20 @@ pub const DEFAULT_SNAPSHOTS_KEEP: u64 = 200;
 /// Default `verify_timeout_seconds` from requirements §5.14 (`R-VERIFY-1`).
 pub const DEFAULT_VERIFY_TIMEOUT_SECONDS: u64 = 300;
 
+/// Default `verify_refuse` (`R-VERIFY-8`): texts of a `verify` line that starts a long build or an
+/// install, compared in lower case.
+pub const DEFAULT_VERIFY_REFUSE: &[&str] = &[
+    "pnpm build",
+    "npm run build",
+    "yarn build",
+    "cargo build --release",
+    "msbuild",
+    "setup.exe",
+    "npm install",
+    "pnpm install",
+    "yarn install",
+];
+
 /// Default `verify_attempts` from requirements §5.14 (`R-VERIFY-1`).
 pub const DEFAULT_VERIFY_ATTEMPTS: u64 = 3;
 
@@ -100,6 +114,10 @@ pub struct OpsConfig {
     /// The program and its arguments that run a `verify` line, which is added as the last
     /// argument; empty means the default shell of the platform (`R-VERIFY-1`).
     pub verify_shell: Vec<String>,
+    /// Texts that mark a `verify` line as a long build or install (`verify_refuse`, `R-VERIFY-8`);
+    /// `done` stops before running a line that contains one, compared in lower case. Empty
+    /// switches the refusal off.
+    pub verify_refuse: Vec<String>,
     /// The `target_difficulty` of `todo.toml` in the spelling of `difficulties` (`R-LEVEL-2`); `None`
     /// when the setting is absent, which means the lowest level. Read it through [`Self::target_rank`].
     pub target_set: Option<String>,
@@ -141,6 +159,10 @@ impl Default for OpsConfig {
             verify_timeout_seconds: DEFAULT_VERIFY_TIMEOUT_SECONDS,
             verify_attempts: DEFAULT_VERIFY_ATTEMPTS,
             verify_shell: Vec::new(),
+            verify_refuse: DEFAULT_VERIFY_REFUSE
+                .iter()
+                .map(|s| (*s).to_string())
+                .collect(),
             target_set: None,
             level1_max_files: DEFAULT_LEVEL1_MAX_FILES,
             todo_folder: None,
@@ -525,6 +547,9 @@ impl OpsConfig {
                 }
                 "verify_shell" => {
                     cfg.verify_shell = expect_string_list(&key, val, line, false)?;
+                }
+                "verify_refuse" => {
+                    cfg.verify_refuse = expect_string_list(&key, val, line, false)?;
                 }
                 "target_difficulty" => {
                     target = Some((expect_string(&key, val, line)?, line));
