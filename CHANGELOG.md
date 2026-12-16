@@ -14,6 +14,9 @@ All notable changes to `todo` are documented in this file.
 
 ### Added
 
+- `todo check` and `todo set --verify` warn when a `verify` line is not a command a shell can start,
+  or chains a command with plain text, such as `pnpm build; manual live checklist` (`R-CHECK-1`,
+  GitHub issues 6 and 7).
 - `todo version` prints the same line as `todo --version`, and `todo version --json` returns the version and
   the commit (`REL-7`, GitHub issue 10).
 

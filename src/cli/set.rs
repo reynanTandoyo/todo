@@ -10,6 +10,7 @@ use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::commit_files::{resolve_commit, scope_of_commit};
 use crate::ops::scope::check_done_commit;
+use crate::ops::verify_lint::verify_line_unrunnable;
 use crate::ops::{
     SetChange, TaskOp, file_label, parse_doc_for_write, resolve_task_in_doc,
 };
@@ -230,7 +231,14 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         META.name,
         &args.task,
         &TaskOp::Set { changes: &changes },
-    )
+    )?;
+    // A verify line that is not a command is only a warning (R-CHECK-1).
+    if let Some(line) = resolved_verify.as_deref() {
+        for problem in verify_line_unrunnable(line) {
+            out.warn(format!("{}: verify: {problem}", args.task));
+        }
+    }
+    Ok(())
 }
 
 /// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):

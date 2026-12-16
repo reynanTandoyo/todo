@@ -61,6 +61,177 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
     problems
 }
 
+/// Words that start a shell command although no program of that name is on `PATH`: builtins and
+/// keywords of `sh` and PowerShell, in lower case.
+const SHELL_WORDS: &[&str] = &[
+    "cd",
+    "echo",
+    "exit",
+    "set",
+    "export",
+    "test",
+    "true",
+    "false",
+    "pwd",
+    "if",
+    "for",
+    "while",
+    "foreach",
+    "switch",
+    "try",
+    "function",
+    "exec",
+    "source",
+    "unset",
+    "eval",
+    "read",
+    "wait",
+    "sleep",
+    "type",
+    "ls",
+    "dir",
+    "cat",
+    "rm",
+    "cp",
+    "mv",
+    "mkdir",
+    "rmdir",
+    "cls",
+    "clear",
+    "where",
+    "which",
+    "command",
+    "alias",
+    "ver",
+    "call",
+    "start",
+    "del",
+    "copy",
+    "move",
+    "ren",
+    "select-string",
+    "sort",
+    "sort-object",
+    "foreach-object",
+    "where-object",
+    "measure-object",
+];
+
+/// Splits a `verify` line into its commands at `;`, `&&`, `||` and `|` outside quotes.
+fn split_segments(line: &str) -> Vec<&str> {
+    let mut segments = Vec::new();
+    let mut quote: Option<char> = None;
+    let mut start = 0;
+    let bytes = line.char_indices().collect::<Vec<_>>();
+    let mut i = 0;
+    while i < bytes.len() {
+        let (pos, c) = bytes[i];
+        match quote {
+            Some(q) if c == q => quote = None,
+            Some(_) => {}
+            None if c == '"' || c == '\'' => quote = Some(c),
+            None if c == ';'
+                || c == '|'
+                || (c == '&' && bytes.get(i + 1).is_some_and(|n| n.1 == '&')) =>
+            {
+                segments.push(&line[start..pos]);
+                // `&&` and `||` are two characters.
+                if bytes.get(i + 1).is_some_and(|n| n.1 == c) {
+                    i += 1;
+                }
+                start = bytes.get(i + 1).map_or(line.len(), |n| n.0);
+            }
+            None => {}
+        }
+        i += 1;
+    }
+    segments.push(&line[start..]);
+    segments
+}
+
+/// Whether `word`, the first word of a command, names something a shell can start: a builtin, a
+/// path, a variable, an assignment, a PowerShell cmdlet (`Verb-Noun`), or a program on `PATH`.
+fn is_startable(word: &str) -> bool {
+    let lower = word.to_ascii_lowercase();
+    if SHELL_WORDS.contains(&lower.as_str())
+        || word.starts_with(['$', '(', '{', '&', '.', '!', '[', '@', '~'])
+        || word.contains(['/', '\\', '='])
+    {
+        return true;
+    }
+    // A PowerShell cmdlet: `Write-Output`, `Set-Content`.
+    if word.split_once('-').is_some_and(|(verb, noun)| {
+        !verb.is_empty()
+            && !noun.is_empty()
+            && verb.chars().all(char::is_alphabetic)
+            && noun.chars().all(char::is_alphanumeric)
+            && verb.chars().next().is_some_and(char::is_uppercase)
+    }) {
+        return true;
+    }
+    on_path(word)
+}
+
+/// Whether a program called `name` is in a folder of `PATH` (with each ending of `PATHEXT` on
+/// Windows).
+fn on_path(name: &str) -> bool {
+    let Some(path) = std::env::var_os("PATH") else {
+        // Without PATH nothing can be said; the line is left alone.
+        return true;
+    };
+    let endings: Vec<String> = if cfg!(windows) {
+        std::env::var("PATHEXT")
+            .unwrap_or_else(|_| ".COM;.EXE;.BAT;.CMD".to_string())
+            .split(';')
+            .map(str::to_ascii_lowercase)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    std::env::split_paths(&path).any(|dir| {
+        if dir.join(name).is_file() {
+            return true;
+        }
+        endings
+            .iter()
+            .any(|ending| dir.join(format!("{name}{ending}")).is_file())
+    })
+}
+
+/// The reasons a `verify` line is not a command that a shell can start (`R-CHECK-1`, GitHub issues
+/// 6 and 7): the first word of a command is not a builtin, a path or a program on `PATH`; or the
+/// line chains a command with plain text, such as `pnpm build; manual live checklist above`. A line
+/// that is a hand check (starts with `manual`) is left alone. Nothing runs.
+#[must_use]
+pub fn verify_line_unrunnable(line: &str) -> Vec<String> {
+    if crate::ops::verify::is_manual(line) || line.trim().is_empty() {
+        return Vec::new();
+    }
+    let mut problems = Vec::new();
+    let mut ran_a_command = false;
+    for segment in split_segments(line) {
+        let text = segment.trim();
+        let Some(word) = text.split_whitespace().next().map(unquote) else {
+            continue;
+        };
+        if is_startable(&word) {
+            ran_a_command = true;
+            continue;
+        }
+        let shown: String = text.chars().take(40).collect();
+        if ran_a_command {
+            problems.push(format!(
+                "the line chains a command with plain text ({shown}); {word} is not a command"
+            ));
+        } else {
+            problems.push(format!(
+                "{word} is not a command: it is no shell builtin, no path and no program on PATH, so the line may be a note (start a hand check with manual)"
+            ));
+        }
+    }
+    problems
+}
+
 /// Adds a problem when `path` (relative to the folder the command runs in) is not a file and the
 /// task's `files` do not name it.
 fn check_file(
@@ -220,5 +391,59 @@ mod tests {
         let tmp = project();
         let found = verify_line_problems("cd nowhere && cargo test", tmp.path(), &[]);
         assert_eq!(found, vec!["cd goes to nowhere, which does not exist"]);
+    }
+
+    #[test]
+    fn free_text_is_not_a_command() {
+        let problems = verify_line_unrunnable("Please look at the screen with care.");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].starts_with("Please is not a command"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn a_command_chained_with_plain_text_is_reported() {
+        let problems = verify_line_unrunnable("cargo --version; look at the live checklist above");
+        assert_eq!(problems.len(), 1, "{problems:?}");
+        assert!(
+            problems[0].contains("chains a command with plain text"),
+            "{problems:?}"
+        );
+    }
+
+    #[test]
+    fn real_commands_builtins_paths_and_hand_checks_are_left_alone() {
+        for line in [
+            "cargo test --all-features",
+            "echo hi && cargo --version",
+            "cd sub; cargo --version",
+            "./run-checks.sh",
+            "Write-Output 'a; b'; exit 1",
+            "FOO=1 cargo --version",
+            "manual: look at the screen",
+            "Manual on the installed app",
+            "cargo --version | cargo --version",
+            "",
+        ] {
+            assert!(
+                verify_line_unrunnable(line).is_empty(),
+                "{line}: {:?}",
+                verify_line_unrunnable(line)
+            );
+        }
+    }
+
+    #[test]
+    fn segments_split_outside_quotes_only() {
+        assert_eq!(
+            split_segments("a; b && c || d | e"),
+            vec!["a", " b ", " c ", " d ", " e"]
+        );
+        assert_eq!(
+            split_segments("echo \"a; b\"; c"),
+            vec!["echo \"a; b\"", " c"]
+        );
     }
 }

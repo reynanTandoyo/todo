@@ -595,7 +595,14 @@ or with `--json` the task as it is after the change.
   into a folder that does not exist; a `--manifest-path` that names a missing file; a test file
   (`.py`, `.dart`, `.js`, `.ts`, `.rs`, with or without a `::test` selector) that does not exist.
   A file or folder in the task's `files` is allowed, since the task creates it. The line is only
-  read, never run; a line the reader cannot follow is left alone.
+  read, never run; a line the reader cannot follow is left alone. From v1.7 it also warns when the
+  line is not a command a shell can start (GitHub issues 6 and 7): the line is split at `;`, `&&`,
+  `||` and `|` outside quotes, and a segment whose first word is no shell builtin or keyword, no
+  path, no variable or assignment, no PowerShell cmdlet (`Verb-Noun`) and no program in a folder of
+  `PATH` (with `PATHEXT` on Windows) is reported: `<word> is not a command ...` for the first segment,
+  `the line chains a command with plain text (...)` for a later one. A hand check (R-VERIFY-7) is not
+  reported. `set --verify` prints the same warnings on standard error after it wrote the line; they
+  never change an exit code.
 - **R-CHECK-2 COULD** `check --fix` makes mechanical repairs only — canonical IDs and separators, a
   missing `status: open`, leftover temporary files, an outdated rules block — and reports the rest.
 

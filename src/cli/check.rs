@@ -23,7 +23,7 @@ use crate::lock::current_time;
 use crate::ops::identity::{mailmap_proper_names, repo_root};
 use crate::ops::scope::{outside_folder_reason, raw_entries};
 use crate::ops::verify::awaits_verified;
-use crate::ops::verify_lint::verify_line_problems;
+use crate::ops::verify_lint::{verify_line_problems, verify_line_unrunnable};
 use crate::ops::waves::detail_gaps;
 use crate::ops::{
     DocWritePlan, OpsConfig, edit_doc_and_write, file_label, read_optional_archive,
@@ -415,7 +415,10 @@ fn warn_verify_lines(doc: &Document, todo_path: &Path, label: &str, out: &mut Ou
             continue;
         };
         let files: Vec<&str> = task.files.as_deref().map(raw_entries).into_iter().flatten().collect();
-        for problem in verify_line_problems(line, base, &files) {
+        let problems = verify_line_problems(line, base, &files)
+            .into_iter()
+            .chain(verify_line_unrunnable(line));
+        for problem in problems {
             out.warn(format!(
                 "{label}:{}: {}: verify: {problem}",
                 task.heading_line + 1,
