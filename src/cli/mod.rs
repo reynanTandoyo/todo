@@ -687,6 +687,7 @@ register_commands! {
     Unblock => unblock,
     Unlock => unlock,
     Verify => verify,
+    Version => version,
     Waves => waves,
     Where => where_cmd,
 }
@@ -730,9 +731,9 @@ pub struct Cli {
 }
 
 #[derive(Serialize)]
-struct VersionJson {
-    version: &'static str,
-    commit: &'static str,
+pub(crate) struct VersionJson {
+    pub(crate) version: &'static str,
+    pub(crate) commit: &'static str,
 }
 
 /// Runs the CLI with process arguments and returns the [`ExitCode`].

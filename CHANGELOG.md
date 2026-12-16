@@ -4,6 +4,11 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `todo version` prints the same line as `todo --version`, and `todo version --json` returns the version and
+  the commit (`REL-7`, GitHub issue 10).
+
 ## [1.6.0] - 2026-12-16
 
 GitHub issue 5. The file format stays version 3.

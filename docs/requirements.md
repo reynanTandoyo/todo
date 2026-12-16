@@ -1995,7 +1995,7 @@ With `TODO_REGISTER`, the lock and `report-all.html` sit next to the file it nam
 - **REL-6 SHOULD** Pushing a `v*` tag runs a release workflow: it checks that the tag matches the
   version in `Cargo.toml`, runs the tests, builds `todo.exe` (Windows x64) and the Linux x64 binary,
   and publishes both with SHA-256 checksums on GitHub Releases.
-- **REL-7 COULD** `todo --version` also prints the commit the program was built from.
+- **REL-7 COULD** `todo --version` also prints the commit the program was built from. From v1.7 `todo version` prints the same line, and `todo version --json` returns `version` and `commit` (`todo.version.v1`), so a script can call `<tool> version` for every tool the same way (GitHub issue 10).
 
 ---
 

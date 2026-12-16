@@ -81,7 +81,7 @@ Returned by `show`, `add`, `claim`, `release`, `done`, `drop`, `block`, `unblock
 The list of the projects in the project register is `todo overview --json` (`todo.projects.v1`,
 below), not this command.
 
-### `todo --version --json` (`todo.version.v1`)
+### `todo --version --json` and `todo version --json` (`todo.version.v1`)
 
 ```json
 {
