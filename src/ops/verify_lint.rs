@@ -419,7 +419,8 @@ mod tests {
 
     #[test]
     fn a_command_chained_with_plain_text_is_reported() {
-        let problems = verify_line_unrunnable("cargo --version; look at the live checklist above");
+        let problems =
+            verify_line_unrunnable("cargo --version; Afterwards read the live checklist above");
         assert_eq!(problems.len(), 1, "{problems:?}");
         assert!(
             problems[0].contains("chains a command with plain text"),

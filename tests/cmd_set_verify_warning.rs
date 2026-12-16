@@ -48,7 +48,10 @@ fn set_verify_warns_about_free_text_and_still_writes_the_line() {
 #[test]
 fn set_verify_warns_about_a_command_chained_with_plain_text() {
     let tmp = TempDir::new().unwrap();
-    let (out, _) = set_verify(&tmp, "cargo --version; live checklist above");
+    let (out, _) = set_verify(
+        &tmp,
+        "cargo --version; Afterwards read the live checklist above",
+    );
     assert!(out.status.success(), "{}", stderr_text(&out));
     assert!(
         stderr_text(&out).contains("chains a command with plain text"),
