@@ -4,6 +4,8 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-16
+
 GitHub issue 2. The file format stays version 3.
 
 ### Added
