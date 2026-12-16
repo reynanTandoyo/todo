@@ -973,6 +973,8 @@ reaches the JSON; it is in the log file.
 
 `verify --retry-given-back` (from todo 1.5, `R-VERIFY-5`) prints the same `data` for the tasks that a failed check gave back and that are still blocked: `passed` lists the tasks made `done` again, `failed` the ones whose check still fails (nothing is written for them), and `given_back` is empty. `list --given-back --json` keeps only those tasks in `data.tasks`.
 
+`verify --wave --only <IDS>` and `verify --retry-given-back --only <IDS>` (from todo 1.6, `R-VERIFY-6`) print the same `data` for the listed tasks only. With `--dry-run` they print `data` with `dry_run: true` and `would_check` (the IDs that would run) and run nothing. `verify --mark-verified` prints `data.marked` (the IDs it wrote `verified` on), or with `--dry-run` `dry_run: true` and `would_mark`.
+
 `verify --wave` prints `data` with `checked` (the number of done tasks that were checked), `passed`
 (the IDs that passed), `failed` (one object per failed task: `task`, `exit_code`, `last_line`, `timed_out` and
 `log`) and `given_back` (the IDs given back as `stuck`). It is `ok: true` with exit 1 when anything

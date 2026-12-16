@@ -198,3 +198,209 @@ fn retry_given_back_closes_the_tasks_whose_check_passes_now() {
         stdout_text(&out)
     );
 }
+
+// ---------------------------------------------------------------------------------------------
+// `verify --wave --only`, `--dry-run` and `--mark-verified` (R-VERIFY-6; GitHub issue 5)
+// ---------------------------------------------------------------------------------------------
+
+/// Three done tasks without a `verified` line: T-001 and T-002 have a check that fails, T-003 has
+/// one that passes. T-004 is claimed and has no part in the checks.
+fn wave_project(tmp: &TempDir) -> (PathBuf, PathBuf, PathBuf) {
+    let block = |id: u32, status: &str, verify: &str| {
+        format!(
+            "### T-00{id} · Task {id}\n- status: {status}\n- owner: alice\n- priority: P1\n- verify: {verify}\n"
+        )
+    };
+    let text = format!(
+        "{FIXTURE_MARKER}<!-- todo-format: 3 -->\n## Queue\n\n{}\n{}\n{}\n{}",
+        block(1, "done", fail_check()),
+        block(2, "done", fail_check()),
+        block(3, "done", "exit 0"),
+        "### T-004 · Task 4\n- status: claimed\n- owner: bob\n- priority: P1\n- claimed: 2026-11-15T11:00:00+01:00\n",
+    );
+    setup_proj(tmp, &text)
+}
+
+#[test]
+fn only_limits_the_wave_to_the_given_tasks_and_ignores_other_claims() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = wave_project(&tmp);
+
+    // Without --only the claim of T-004 refuses the wave and nothing runs.
+    let out = todo(&home, &work, &["verify", "--wave", "--agent", "planner"]);
+    assert_eq!(out.status.code(), Some(1), "{}", stderr_text(&out));
+
+    // --dry-run lists only the given tasks and changes nothing.
+    let before = read_text(&todo_file);
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--wave",
+            "--only",
+            "T-003",
+            "--dry-run",
+            "--agent",
+            "planner",
+            "--json",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    let json = parse_json(&out.stdout);
+    assert_eq!(
+        json["data"]["would_check"],
+        serde_json::json!(["T-003"]),
+        "{json}"
+    );
+    assert_eq!(read_text(&todo_file), before);
+
+    // --only runs T-003 alone: T-001 and T-002 are not run, reopened or given back.
+    let out = todo(
+        &home,
+        &work,
+        &["verify", "--wave", "--only", "T-003", "--agent", "planner"],
+    );
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    let text = read_text(&todo_file);
+    assert!(text.contains("- verified: "), "{text}");
+    assert_eq!(text.matches("- status: done").count(), 3, "{text}");
+    assert!(!text.contains("blocked"), "{text}");
+
+    // Repeated and comma-separated IDs both work; a listed task that fails is given back.
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify", "--wave", "--only", "T-001", "--only", "2", "--agent", "planner",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr_text(&out));
+    assert_eq!(
+        read_text(&todo_file).matches("- status: blocked").count(),
+        2
+    );
+
+    // An unknown ID is refused before anything runs.
+    let out = todo(
+        &home,
+        &work,
+        &["verify", "--wave", "--only", "T-099", "--agent", "planner"],
+    );
+    assert_ne!(out.status.code(), Some(0), "{}", stderr_text(&out));
+}
+
+#[test]
+fn a_claim_on_a_listed_task_still_refuses_the_wave() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = wave_project(&tmp);
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--wave",
+            "--only",
+            "T-004,T-003",
+            "--agent",
+            "planner",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(1), "{}", stderr_text(&out));
+    assert!(stderr_text(&out).contains("T-004"), "{}", stderr_text(&out));
+}
+
+#[test]
+fn mark_verified_writes_the_line_without_running_the_check() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = wave_project(&tmp);
+
+    // It never marks every task: --before or --only is needed, and a note.
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--mark-verified",
+            "--note",
+            "old",
+            "--agent",
+            "planner",
+        ],
+    );
+    assert_ne!(out.status.code(), Some(0), "{}", stderr_text(&out));
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--mark-verified",
+            "--before",
+            "T-003",
+            "--agent",
+            "planner",
+        ],
+    );
+    assert_ne!(out.status.code(), Some(0), "{}", stderr_text(&out));
+
+    let before = read_text(&todo_file);
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--mark-verified",
+            "--before",
+            "T-003",
+            "--note",
+            "finished before waves",
+            "--dry-run",
+            "--agent",
+            "planner",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(
+        stdout_text(&out).contains("T-001, T-002"),
+        "{}",
+        stdout_text(&out)
+    );
+    assert_eq!(read_text(&todo_file), before);
+
+    // T-001 and T-002 have a failing check; marking runs nothing, so they stay done.
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify",
+            "--mark-verified",
+            "--before",
+            "T-003",
+            "--note",
+            "finished before waves",
+            "--agent",
+            "planner",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    let text = read_text(&todo_file);
+    assert_eq!(text.matches("- verified: ").count(), 2, "{text}");
+    assert_eq!(
+        text.matches("marked without running: finished before waves")
+            .count(),
+        2,
+        "{text}"
+    );
+    assert!(!text.contains("blocked"), "{text}");
+
+    // The wave now has only T-003 left (T-004 is claimed, so --only keeps it out of the way).
+    let out = todo(
+        &home,
+        &work,
+        &[
+            "verify", "--wave", "--only", "T-003", "--agent", "planner", "--json",
+        ],
+    );
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert_eq!(parse_json(&out.stdout)["data"]["checked"], 1);
+}

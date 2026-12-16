@@ -105,6 +105,12 @@ pub enum TaskOp<'a> {
         /// The command that passed; it must still be the task's `verify` line.
         command: &'a str,
     },
+    /// `verify --mark-verified` on a done task (`R-VERIFY-6`): writes `verified` and the note
+    /// `verified — marked without running: <note>`; no command runs.
+    VerifyMarked {
+        /// Why the check is taken as made, from `--note`.
+        note: &'a str,
+    },
     /// `verify --retry-given-back` on a task that a failed check gave back and whose command now
     /// passed (`R-VERIFY-5`): the task is done again with the commit it already has, owned by the
     /// calling agent, with `verified` and the note `done — verify passed again after give-back`.
@@ -328,6 +334,7 @@ impl TaskOp<'_> {
             Self::Done { .. } | Self::VerifyFailed { .. } => "done",
             Self::VerifyPassed { .. }
             | Self::VerifyRetryPassed { .. }
+            | Self::VerifyMarked { .. }
             | Self::VerifyWaveFailed { .. } => "verify",
             Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => "drop",
             Self::Block { .. } => "block",
@@ -370,6 +377,7 @@ impl TaskOp<'_> {
             Self::VerifyFailed { .. }
             | Self::VerifyPassed { .. }
             | Self::VerifyRetryPassed { .. }
+            | Self::VerifyMarked { .. }
             | Self::VerifyWaveFailed { .. } => {
                 return self.build_verify_edits(doc, task, env);
             }
@@ -636,6 +644,15 @@ impl TaskOp<'_> {
                 check_verify_command_unchanged(task, command, &id_str)?;
                 require_done(task, &id_str)?;
                 builder.set_field("verified", &date);
+            }
+            Self::VerifyMarked { note } => {
+                require_done(task, &id_str)?;
+                builder.set_field("verified", &date);
+                builder.add_note(
+                    &date,
+                    agent,
+                    &note_with("verified", Some(&format!("marked without running: {note}"))),
+                );
             }
             Self::VerifyRetryPassed { command } => {
                 check_verify_command_unchanged(task, command, &id_str)?;

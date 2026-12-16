@@ -4,6 +4,18 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+GitHub issue 5. The file format stays version 3.
+
+### Added
+
+- `todo verify --wave --only T-1,T-2` (and `--retry-given-back --only`) runs the checks of the listed
+  tasks only; other tasks are never run, reopened or given back, and a claim on an unlisted task no
+  longer refuses the run (`R-VERIFY-6`).
+- `todo verify --wave --dry-run` lists the tasks that would run and changes nothing (`R-VERIFY-6`).
+- `todo verify --mark-verified --before T-989 --note "..."` (or `--only`) writes the `verified` line
+  and a note on done tasks without running their checks, for tasks finished before waves were used
+  (`R-VERIFY-6`).
+
 ## [1.5.0] - 2026-12-16
 
 GitHub issue 4. The file format stays version 3.

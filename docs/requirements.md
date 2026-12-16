@@ -1652,6 +1652,26 @@ the check itself.
     with `--wave` and with a task ID.
   - A test covers the note, the list filter, a failing retry (nothing written) and a passing one.
 
+- **R-VERIFY-6 COULD** From v1.6 a wave can be limited, and old tasks can be taken out of it
+  (GitHub issue 5). In a repository that used todo before it used `verify --wave`, the wave held
+  hundreds of tasks finished long before; running them took hours and reopened old work whose
+  `verify` lines were notes or pointed to folders that are gone.
+  - `verify --wave --only <IDS>` (IDs comma-separated, or the flag repeated; the same IDs as
+    everywhere) and `verify --retry-given-back --only <IDS>` touch only those tasks. A task outside
+    the list is never run, reopened or given back. An unknown ID is refused (`NOT_FOUND`) before
+    anything runs.
+  - With `--only`, `ALREADY_CLAIMED` refuses the run only when a listed task is claimed; a claim on
+    another task does not. Without `--only` the rule of R-VERIFY-2 is unchanged.
+  - `--dry-run` with `--wave` or `--retry-given-back` lists the tasks that would run (JSON
+    `dry_run: true`, `would_check`), runs nothing and writes nothing.
+  - `verify --mark-verified --before <TASK> --note <TEXT>` (or `--only <IDS>`) writes the
+    `verified` line on each done task that has a `verify` command and no `verified` line, and adds the note
+    `verified — marked without running: <TEXT>`; no command runs. `--before` takes the tasks whose
+    number is lower than the named task's. It needs `--before` or `--only`, and a non-empty `--note`
+    (`USAGE` otherwise), so it never marks every task by accident. `--dry-run` lists them as
+    `would_mark`. JSON `data.marked` lists the IDs.
+  - A test covers `--only` with the dry run, the claim rule, an unknown ID and the marking.
+
 ### 5.29 Giving a task back — STUCK
 
 - **R-STUCK-1 COULD** `todo stuck <task> --note <problem>` gives a task back to the planner. A weak
