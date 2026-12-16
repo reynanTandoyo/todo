@@ -22,6 +22,12 @@ use crate::process_tree::ProcessTree;
 /// How many lines of output a failure keeps for the text report.
 pub const TAIL_LINES: usize = 10;
 
+/// How many lines of output a give-back note keeps (see [`Failure::note_text`]).
+pub const NOTE_LINES: usize = 3;
+
+/// The longest text a give-back note keeps of the output, in characters.
+pub const NOTE_CHARS: usize = 300;
+
 /// The start of the note a failed check adds (`docs/format.md` §9).
 pub const FAILED_CHECK_NOTE: &str = "verify failed";
 
@@ -38,6 +44,34 @@ pub struct Failure {
     pub timed_out: bool,
     /// The file that holds the full output of this run.
     pub log: PathBuf,
+}
+
+impl Failure {
+    /// The text a give-back note keeps of the output: the last [`NOTE_LINES`] non-empty lines
+    /// joined with ` | `, cut to [`NOTE_CHARS`] characters. A test runner prints its error near
+    /// the end, so one line is often only a path. Falls back to `last_line` when the tail is empty.
+    #[must_use]
+    pub fn note_text(&self) -> String {
+        let lines: Vec<&str> = self
+            .tail
+            .iter()
+            .map(|line| line.trim())
+            .filter(|line| !line.is_empty())
+            .collect();
+        let start = lines.len().saturating_sub(NOTE_LINES);
+        let joined = lines[start..].join(" | ");
+        let text = if joined.is_empty() {
+            self.last_line.clone()
+        } else {
+            joined
+        };
+        if text.chars().count() > NOTE_CHARS {
+            let cut: String = text.chars().take(NOTE_CHARS).collect();
+            format!("{cut}...")
+        } else {
+            text
+        }
+    }
 }
 
 /// What running a `verify` command came to.

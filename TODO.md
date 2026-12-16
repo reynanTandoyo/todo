@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.3.0 -->
+<!-- todo-tool: 1.4.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2392,6 +2392,27 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
 - note (2026-12-16, claude-main): done — A test and the requirements now say that a check line starts with todo's own environment unchanged; the uv problem could not be traced to todo
+
+### T-298 · GitHub issue 4: given-back tasks close again without --commit and --force
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: milestone
+- goal: A task that verify --wave gave back can be found, retried and closed in bulk, and keeps its commit.
+- note (2026-12-16, claude-main): added
+
+### T-299 · Reuse the commit, list --given-back, verify --retry-given-back, longer give-back note
+- status: claimed
+- owner: claude-main
+- claimed: 2026-12-16T07:59+01:00
+- session: fc9204c1-306d-4a53-a3c0-feabec525404
+- priority: P1 · difficulty: 1
+- milestone: T-298
+- why: GitHub issue 4: re-closing a given-back task took four commands and --force
+- files: src/cli/done.rs,src/cli/list.rs,src/cli/verify.rs,src/doc/reason.rs,src/ops/task_ops.rs,src/ops/verify.rs,tests/cmd_given_back.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- accept: A given-back task closes again without --commit and --force; list --given-back and verify --retry-given-back work.
+- verify: cargo test --test cmd_given_back
+- reqs: R-WRITE-21,R-VERIFY-5
+- note (2026-12-16, claude-main): added
 
 ## Questions
 

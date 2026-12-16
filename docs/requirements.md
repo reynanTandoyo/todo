@@ -456,6 +456,17 @@ or with `--json` the task as it is after the change.
   unless `--force` is given (`OUT_OF_SCOPE`). A task that is not done is refused (`BAD_VALUE`, exit
   1). `set --field commit=...` stays possible and checks nothing.
 
+- **R-WRITE-21 COULD** From v1.5 `done` reuses the commit a task already has (GitHub issue 4). A task
+  that `verify --wave` gave back keeps its `commit`; closing it again needed `--commit` and `--force`
+  once more, because the old commit was checked against the task's `files` a second time.
+  - A `done` without `--commit` on a task that has a `commit` uses that commit (it must still exist,
+    `BAD_VALUE` otherwise). A `--commit` that names the same commit (a short hash or the full one)
+    counts as the same.
+  - That commit is not checked against the task's `files` (R-SCOPE-2) or the files on disk
+    (R-SCOPE-3) again: it was decided when the commit was recorded, and the files may have changed
+    since. A different `--commit` is checked as before.
+  - A test covers the second `done` of a given-back task without `--commit` and without `--force`.
+
 ### 5.8 Claims — CLAIM
 
 - **R-CLAIM-1 MUST** `claim <task>` sets `status: claimed`, the owner, and the claim time.
@@ -1623,6 +1634,23 @@ the check itself.
     and `verify_when = "wave"` behave as before, and `--no-verify --force` is unchanged.
   - A test covers the flag, the environment variable, the JSON `check`, the later wave check and
     the conflict.
+
+- **R-VERIFY-5 COULD** From v1.5 tasks that a failed check gave back are found and closed in bulk
+  (GitHub issue 4); each needed four commands before.
+  - The give-back note of `verify --wave` keeps the last three non-empty lines of the output, joined
+    with ` | ` and cut to 300 characters, instead of one line: `stuck — verify failed after done:
+    <last lines>`. A test runner prints its error near the end, and one line was often only a path.
+    The full output stays in `verify/<ID>.log`; JSON `last_line` is unchanged.
+  - `list --given-back` keeps the blocked tasks whose latest block note is a `stuck — verify failed
+    …` note (a wave give-back, or `done` after `verify_attempts` failures).
+  - `verify --retry-given-back` runs the current `verify` command of each such task, one after
+    another, outside the lock. A pass makes the task `done` again with its recorded commit (no
+    `--commit`, no `--force`), owned by the calling agent, with a `verified` line and the note
+    `done — verify passed again after give-back`; a failure changes nothing. It prints and returns
+    what `verify --wave` does (`checked`, `passed`, `failed`; `given_back` stays empty), exits 1 when
+    any check failed, and refuses while a task is claimed unless `--force` is given. It conflicts
+    with `--wave` and with a task ID.
+  - A test covers the note, the list filter, a failing retry (nothing written) and a passing one.
 
 ### 5.29 Giving a task back — STUCK
 

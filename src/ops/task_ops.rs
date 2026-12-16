@@ -105,6 +105,13 @@ pub enum TaskOp<'a> {
         /// The command that passed; it must still be the task's `verify` line.
         command: &'a str,
     },
+    /// `verify --retry-given-back` on a task that a failed check gave back and whose command now
+    /// passed (`R-VERIFY-5`): the task is done again with the commit it already has, owned by the
+    /// calling agent, with `verified` and the note `done — verify passed again after give-back`.
+    VerifyRetryPassed {
+        /// The command that passed; it must still be the task's `verify` line.
+        command: &'a str,
+    },
     /// `verify --wave` on a done task whose command failed (`R-VERIFY-2`): the task is reopened and
     /// given back as `stuck` does, with the note `stuck — verify failed after done: <last line>`.
     VerifyWaveFailed {
@@ -319,7 +326,9 @@ impl TaskOp<'_> {
             Self::Claim => "claim",
             Self::Release => "release",
             Self::Done { .. } | Self::VerifyFailed { .. } => "done",
-            Self::VerifyPassed { .. } | Self::VerifyWaveFailed { .. } => "verify",
+            Self::VerifyPassed { .. }
+            | Self::VerifyRetryPassed { .. }
+            | Self::VerifyWaveFailed { .. } => "verify",
             Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => "drop",
             Self::Block { .. } => "block",
             Self::Unblock { .. } => "unblock",
@@ -360,6 +369,7 @@ impl TaskOp<'_> {
             }
             Self::VerifyFailed { .. }
             | Self::VerifyPassed { .. }
+            | Self::VerifyRetryPassed { .. }
             | Self::VerifyWaveFailed { .. } => {
                 return self.build_verify_edits(doc, task, env);
             }
@@ -626,6 +636,27 @@ impl TaskOp<'_> {
                 check_verify_command_unchanged(task, command, &id_str)?;
                 require_done(task, &id_str)?;
                 builder.set_field("verified", &date);
+            }
+            Self::VerifyRetryPassed { command } => {
+                check_verify_command_unchanged(task, command, &id_str)?;
+                if !task.is_given_back_by_verify() {
+                    return Err(TodoError::new(
+                        ErrorCode::BadTransition,
+                        format!(
+                            "{id_str} was not given back by a failed check, so it is not retried"
+                        ),
+                    )
+                    .with_task(id_str));
+                }
+                builder.set_status(Status::Done);
+                builder.set_owner(Some(agent));
+                builder.remove_claimed();
+                builder.set_field("verified", &date);
+                builder.add_note(
+                    &date,
+                    agent,
+                    &note_with("done", Some("verify passed again after give-back")),
+                );
             }
             Self::VerifyWaveFailed { command, last_line } => {
                 // R-VERIFY-2: a failed check after done reopens the task and gives it back.

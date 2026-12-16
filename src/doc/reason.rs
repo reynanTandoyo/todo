@@ -34,6 +34,16 @@ impl Task {
         self.status == Status::Blocked && self.latest_block_note_is_stuck()
     }
 
+    /// Whether the task was given back by a failed check (`todo done` after its attempts, or
+    /// `todo verify --wave`): it is given back, and the problem starts with `verify failed`.
+    #[must_use]
+    pub fn is_given_back_by_verify(&self) -> bool {
+        self.is_given_back()
+            && self
+                .blocked_reason()
+                .is_some_and(|reason| reason.trim_start().starts_with("verify failed"))
+    }
+
     /// Whether the latest note that gives a block reason (`blocked — …` or `stuck — …`) is a
     /// `stuck — …` note.
     fn latest_block_note_is_stuck(&self) -> bool {

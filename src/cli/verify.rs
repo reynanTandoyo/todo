@@ -21,10 +21,11 @@ pub const META: CommandMeta = CommandMeta {
     name: "verify",
     summary: "Run a task's verify command, or the checks of a finished wave",
     kind: CommandKind::Write,
-    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last line of the output as the problem. It prints the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. It refuses to start while a task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
+    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last lines of the output as the problem. `verify --retry-given-back` runs the current `verify` command of every task that a failed check gave back and that is still blocked (`list --given-back` shows them); a pass makes the task done again with the commit it already has, owned by the calling agent and with a `verified` line, so no `--commit` and no `--force` is needed; a failure changes nothing. Both forms print the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. It refuses to start while a task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
     examples: &[
         "todo verify T-012 --agent planner",
         "todo verify --wave --agent planner",
+        "todo verify --retry-given-back --agent planner",
     ],
 };
 
@@ -32,12 +33,21 @@ pub const META: CommandMeta = CommandMeta {
 #[derive(Debug, ClapArgs)]
 pub struct Args {
     /// Task ID whose `verify` command runs (e.g. `T-012`, `t12`, or `12`); TODO.md is not changed.
-    #[arg(value_name = "TASK", conflicts_with = "wave", required_unless_present = "wave")]
+    #[arg(
+        value_name = "TASK",
+        conflicts_with_all = ["wave", "retry_given_back"],
+        required_unless_present_any = ["wave", "retry_given_back"]
+    )]
     pub task: Option<String>,
 
     /// Check every done task that has a `verify` command and no `verified` line.
-    #[arg(long)]
+    #[arg(long, conflicts_with = "retry_given_back")]
     pub wave: bool,
+
+    /// Run the `verify` command of every task that a failed check gave back and that is still
+    /// blocked, and make each one that passes done again with its recorded commit.
+    #[arg(long)]
+    pub retry_given_back: bool,
 }
 
 /// JSON of a single check that passed.
@@ -78,7 +88,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     }
     match args.task {
         Some(task) => check_one(out, &found, &cfg, &task),
-        None => check_wave(ctx, out, &found, &cfg),
+        None => check_wave(ctx, out, &found, &cfg, args.retry_given_back),
     }
 }
 
@@ -120,7 +130,16 @@ fn check_one(out: &mut Output, found: &FoundTodo, cfg: &OpsConfig, task_input: &
 }
 
 /// `todo verify --wave`: checks every done task with `verify` and no `verified`, in file order.
-fn check_wave(ctx: &Context, out: &mut Output, found: &FoundTodo, cfg: &OpsConfig) -> Result<()> {
+///
+/// With `retry`, it instead runs the check of every task that a failed check gave back, and a pass
+/// makes the task done again (`R-VERIFY-5`); a failure writes nothing.
+fn check_wave(
+    ctx: &Context,
+    out: &mut Output,
+    found: &FoundTodo,
+    cfg: &OpsConfig,
+    retry: bool,
+) -> Result<()> {
     crate::cli::emit_find_notices(found, out);
     let quiet = without_notices(found);
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
@@ -148,7 +167,13 @@ fn check_wave(ctx: &Context, out: &mut Output, found: &FoundTodo, cfg: &OpsConfi
     let pending: Vec<(String, String)> = doc
         .tasks
         .iter()
-        .filter(|task| verify::awaits_verified(task))
+        .filter(|task| {
+            if retry {
+                task.is_given_back_by_verify() && task.verify.is_some()
+            } else {
+                verify::awaits_verified(task)
+            }
+        })
         .filter_map(|task| {
             let command = task.verify.clone()?;
             Some((cfg.id_config.format_id(task.id), command))
@@ -161,23 +186,34 @@ fn check_wave(ctx: &Context, out: &mut Output, found: &FoundTodo, cfg: &OpsConfi
         let log = log_of(found, id)?;
         match run_in_folder(found, cfg, command, &log)? {
             CheckOutcome::Passed => {
-                let op = TaskOp::VerifyPassed { command };
+                let op = if retry {
+                    TaskOp::VerifyRetryPassed { command }
+                } else {
+                    TaskOp::VerifyPassed { command }
+                };
                 edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
                 passed.push(id.clone());
             }
             CheckOutcome::Failed(failure) => {
-                let op = TaskOp::VerifyWaveFailed {
-                    command,
-                    last_line: &failure.last_line,
-                };
-                edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
+                if !retry {
+                    let note_text = failure.note_text();
+                    let op = TaskOp::VerifyWaveFailed {
+                        command,
+                        last_line: &note_text,
+                    };
+                    edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
+                }
                 failed.push((id.clone(), failure));
             }
             CheckOutcome::NotRun { reason } => return Err(verify::not_run_error(id, &reason)),
         }
     }
 
-    let given_back: Vec<String> = failed.iter().map(|(id, _)| id.clone()).collect();
+    let given_back: Vec<String> = if retry {
+        Vec::new()
+    } else {
+        failed.iter().map(|(id, _)| id.clone()).collect()
+    };
     if out.is_json() {
         let json = WaveJson {
             checked: pending.len(),
@@ -195,11 +231,16 @@ fn check_wave(ctx: &Context, out: &mut Output, found: &FoundTodo, cfg: &OpsConfi
             given_back: &given_back,
         };
         out.emit_json_ok(META.name, &json);
+    } else if pending.is_empty() && retry {
+        out.write_line("nothing to retry: no blocked task was given back by a failed check");
     } else if pending.is_empty() {
         out.write_line("nothing to check: no done task has a verify command and no verified line");
     } else {
-        out.write_line(&format!("checked {} done task(s)", pending.len()));
-        if !passed.is_empty() {
+        let what = if retry { "given-back" } else { "done" };
+        out.write_line(&format!("checked {} {what} task(s)", pending.len()));
+        if !passed.is_empty() && retry {
+            out.write_line(&format!("passed, done again: {}", passed.join(", ")));
+        } else if !passed.is_empty() {
             out.write_line(&format!("passed: {}", passed.join(", ")));
         }
         for (id, failure) in &failed {

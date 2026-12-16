@@ -259,7 +259,7 @@ Notes the tool writes itself:
 | `stuck` | `stuck — <problem>` |
 | `done` whose `verify` command failed | `verify failed — <last line of the output>` |
 | `done` whose `verify` command failed for the `verify_attempts`-th time | `stuck — verify failed <N> times: <last line of the output>` |
-| `verify --wave`, on a task whose command failed | `stuck — verify failed after done: <last line of the output>` |
+| `verify --wave`, on a task whose command failed | `stuck — verify failed after done: <last lines of the output>` (from 1.5: the last three non-empty lines joined with ` | `, at most 300 characters) |
 | `done --no-verify --force` | `forced done without verify` |
 | `done --defer-verify` (from todo 1.4) | `verify deferred` |
 | `done --force` with a commit outside the task's files | `forced done outside files: <files>` |

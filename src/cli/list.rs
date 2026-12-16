@@ -25,7 +25,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "list",
     summary: "List and filter tasks",
     kind: CommandKind::Read,
-    details: "Prints one line per matching task (ID, priority, status, owner if any, and title) followed by a count. Done and dropped tasks are hidden unless `--status`, `--by` or `--archive` is passed. `--by <name>` lists the tasks that person finished (the `by` field written by `done`, case-insensitive). `--kind <list>` keeps the given kinds (milestone, task, question, idea). `--milestone <task>` keeps the entries below that milestone, at any depth. With `--json`, `--fields commit,verify` adds those fields of every task to its row as `values`, so one call replaces one `show` per task; read commands never take the write lock.",
+    details: "Prints one line per matching task (ID, priority, status, owner if any, and title) followed by a count. Done and dropped tasks are hidden unless `--status`, `--by` or `--archive` is passed. `--by <name>` lists the tasks that person finished (the `by` field written by `done`, case-insensitive). `--kind <list>` keeps the given kinds (milestone, task, question, idea). `--milestone <task>` keeps the entries below that milestone, at any depth. `--given-back` keeps the blocked tasks that a failed check gave back (`todo verify --wave` or `done`), the ones `todo verify --retry-given-back` retries. With `--json`, `--fields commit,verify` adds those fields of every task to its row as `values`, so one call replaces one `show` per task; read commands never take the write lock.",
     examples: &[
         "todo list",
         "todo list --status open,claimed --priority P0",
@@ -35,6 +35,7 @@ pub const META: CommandMeta = CommandMeta {
         "todo list --by alice",
         "todo list --kind milestone",
         "todo list --milestone T-010",
+        "todo list --given-back",
         "todo list --archive",
         "todo list --status done --json --fields commit,verify",
     ],
@@ -90,6 +91,11 @@ pub struct Args {
     /// Show only tasks with stale claims.
     #[arg(long)]
     pub stale: bool,
+
+    /// Show only the tasks that a failed check gave back (`todo verify --wave`, or `done` after its
+    /// attempts) and that are still blocked. Implies nothing else; combine with `--json`.
+    #[arg(long)]
+    pub given_back: bool,
 
     /// Filter by kind: a comma-separated list of `milestone`, `task`, `question` and `idea` (`R-KIND-3`).
     #[arg(long, value_name = "LIST")]
@@ -184,7 +190,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     };
 
     let t_filter = crate::timing::PhaseTimer::start("list.filter");
-    let tasks = filter_tasks(&loaded.doc, loaded.archive.as_ref(), &filter, now, &cfg);
+    let mut tasks = filter_tasks(&loaded.doc, loaded.archive.as_ref(), &filter, now, &cfg);
+    if args.given_back {
+        tasks.retain(|task| task.is_given_back_by_verify());
+    }
     t_filter.finish();
 
     if out.is_json() {

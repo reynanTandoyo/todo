@@ -4,6 +4,23 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+GitHub issue 4. The file format stays version 3.
+
+### Added
+
+- `todo verify --retry-given-back` runs the check of every task that a failed check gave back and that
+  is still blocked, and makes each task whose check passes `done` again with its recorded commit
+  (`R-VERIFY-5`).
+- `todo list --given-back` lists those tasks (`R-VERIFY-5`).
+
+### Changed
+
+- `done` reuses the `commit` a task already has when no `--commit` is given, and does not check it
+  against the task's `files` a second time, so closing a given-back task again needs neither
+  `--commit` nor `--force` (`R-WRITE-21`).
+- The note that `verify --wave` writes when it gives a task back keeps the last three lines of the
+  output instead of one (`R-VERIFY-5`).
+
 ## [1.4.0] - 2026-12-16
 
 GitHub issue 2. The file format stays version 3.

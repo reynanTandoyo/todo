@@ -97,20 +97,33 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         .as_deref()
         .and_then(Path::parent)
         .filter(|p| !p.as_os_str().is_empty());
-    let resolved_commit = match args.commit.as_deref() {
-        Some(raw) => Some(resolve_commit(raw, git_dir)?),
-        None => None,
+    let (found, cfg) = ctx.load_config_with_found()?;
+    // A task that already has a commit (it was given back after a failed check, then reopened)
+    // keeps it: without `--commit` that commit is used again, and it is not checked against the
+    // task's files a second time, because that was decided when it was recorded (R-WRITE-21).
+    let recorded = recorded_commit(&found, &cfg, &args.task)?;
+    let resolved_commit = match (args.commit.as_deref(), recorded.as_deref()) {
+        (Some(raw), _) => Some(resolve_commit(raw, git_dir)?),
+        (None, Some(old)) => Some(resolve_commit(old, git_dir)?),
+        (None, None) => None,
+    };
+    let reuses_recorded = match (resolved_commit.as_deref(), recorded.as_deref()) {
+        (Some(new), Some(old)) => new.starts_with(old) || old.starts_with(new),
+        _ => false,
     };
 
     let resolved_note = resolve_opt_text_arg(args.note.as_deref())?;
-    let (found, cfg) = ctx.load_config_with_found()?;
     // Who did the work (R-WRITE-16); looked up before the lock, left out when git can't say.
     let by = done_by(
         found.path.parent().filter(|p| !p.as_os_str().is_empty()),
         resolved_commit.as_deref(),
     );
     // Which files the commit changed (R-SCOPE-2), also asked of git before the lock.
-    let scope = scope_of_commit(&found.path, &cfg.archive_file, resolved_commit.as_deref())?;
+    let scope = if reuses_recorded {
+        CommitScope::NoGit
+    } else {
+        scope_of_commit(&found.path, &cfg.archive_file, resolved_commit.as_deref())?
+    };
     // The files the commit does not hold (R-SCOPE-3), also asked of git before the lock.
     let before = uncommitted_files(&found, &cfg, &scope, resolved_commit.as_deref())?;
 
@@ -149,6 +162,18 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let res = edit_one_task(ctx, out, META.name, &args.task, &op, &cfg, Some(found))?;
     report_task_ready_checked(out, META.name, &res, true, Some(state));
     Ok(())
+}
+
+/// The `commit` the task already has, if it has one (`None` for a task not found by `task_input`
+/// is reported later, by the change itself).
+fn recorded_commit(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Result<Option<String>> {
+    let bytes = read_file_with_snapshot(&found.path)?.bytes;
+    let doc = parse_doc_for_write(&bytes, &file_label(&found.path), cfg)?;
+    Ok(resolve_task_in_doc(&doc, task_input)
+        .ok()
+        .and_then(|task| task.field_value("commit"))
+        .map(|commit| commit.trim().to_string())
+        .filter(|commit| !commit.is_empty()))
 }
 
 /// The files of the task's folder that the commit `commit` does not hold (R-SCOPE-3), asked of git
