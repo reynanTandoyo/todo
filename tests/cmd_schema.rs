@@ -174,7 +174,8 @@ fn show_describes_one_command_with_its_arguments() {
     assert_eq!(arg["name"], "task");
     assert_eq!(arg["value_name"], "TASK");
     assert_eq!(arg["required"], true);
-    assert_eq!(arg["repeatable"], false);
+    // From v1.4 `show` takes several IDs (GitHub issue 3), so the argument repeats.
+    assert_eq!(arg["repeatable"], true);
     assert!(!arg["help"].as_str().unwrap().is_empty());
 }
 

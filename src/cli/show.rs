@@ -32,7 +32,7 @@ pub const META: CommandMeta = CommandMeta {
 pub struct Args {
     /// Task IDs (e.g. `T-001`, `t1`, or `1`); several IDs are read in one call.
     #[arg(value_name = "TASK", required = true)]
-    pub tasks: Vec<String>,
+    pub task: Vec<String>,
 }
 
 /// Where a task was found: its document, the other document, the task and whether it is archived.
@@ -74,8 +74,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let (cfg, loaded) = load_read(ctx, out, false, true)?;
 
     // Every task is found before anything is printed, so one unknown ID fails the whole call.
-    let mut found: Vec<Found<'_>> = Vec::with_capacity(args.tasks.len());
-    for input in &args.tasks {
+    let mut found: Vec<Found<'_>> = Vec::with_capacity(args.task.len());
+    for input in &args.task {
         found.push(find_task(&cfg, &loaded, input, out)?);
     }
 
