@@ -149,6 +149,22 @@ fn split_segments(line: &str) -> Vec<&str> {
     segments
 }
 
+/// Whether a segment reads like a sentence and not like a command: at least three words, and none
+/// of them is a flag or looks like a path, a variable, an assignment or other shell syntax (a
+/// trailing `.`, `,`, `:` or `!` of a sentence does not count). A program that is not installed on
+/// this PC, such as `flutter test`, is not prose: `todo check` must not depend on what is installed.
+fn looks_like_prose(segment: &str) -> bool {
+    let words: Vec<&str> = segment.split_whitespace().collect();
+    words.len() >= 3
+        && words.iter().all(|word| {
+            let word = word.trim_end_matches(['.', ',', ':', '!', '?']);
+            !word.starts_with('-')
+                && !word.contains([
+                    '/', '\\', '.', ':', '=', '$', '(', ')', '[', ']', '{', '}', '*', '<', '>',
+                ])
+        })
+}
+
 /// Whether `word`, the first word of a command, names something a shell can start: a builtin, a
 /// path, a variable, an assignment, a PowerShell cmdlet (`Verb-Noun`), or a program on `PATH`.
 fn is_startable(word: &str) -> bool {
@@ -199,8 +215,10 @@ fn on_path(name: &str) -> bool {
 }
 
 /// The reasons a `verify` line is not a command that a shell can start (`R-CHECK-1`, GitHub issues
-/// 6 and 7): the first word of a command is not a builtin, a path or a program on `PATH`; or the
-/// line chains a command with plain text, such as `pnpm build; manual live checklist above`. A line
+/// 6 and 7): a command reads like a sentence (three or more plain words) and its first word is not a
+/// builtin, a path or a program on `PATH`; or the line chains a command with such plain text, such
+/// as `pnpm build; manual live checklist above`. A missing program with real arguments is not
+/// reported, since it depends on what is installed. A line
 /// that is a hand check (starts with `manual`) is left alone. Nothing runs.
 #[must_use]
 pub fn verify_line_unrunnable(line: &str) -> Vec<String> {
@@ -214,7 +232,8 @@ pub fn verify_line_unrunnable(line: &str) -> Vec<String> {
         let Some(word) = text.split_whitespace().next().map(unquote) else {
             continue;
         };
-        if is_startable(&word) {
+        // A program that is not installed here is still a command; only prose is not one.
+        if is_startable(&word) || !looks_like_prose(text) {
             ran_a_command = true;
             continue;
         }
@@ -460,5 +479,16 @@ mod tests {
             split_segments("echo \"a; b\"; c"),
             vec!["echo \"a; b\"", " c"]
         );
+    }
+
+    #[test]
+    fn a_program_that_is_not_installed_is_not_prose() {
+        for line in [
+            "flutter test test/a_test.dart",
+            "vitest run",
+            "notinstalled-tool --flag x",
+        ] {
+            assert!(verify_line_unrunnable(line).is_empty(), "{line}");
+        }
     }
 }
