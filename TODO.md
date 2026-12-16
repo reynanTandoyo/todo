@@ -2297,6 +2297,102 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-15, claude-main): added
 - note (2026-12-16, claude-main): done — todo check now warns about check lines that run flutter/dart outside a project folder, cd into a missing folder, or name a missing manifest or test file; the exit code does not change
 
+### T-292 · Read many fields of many tasks in one call
+- status: done
+- owner: claude-main
+- priority: P2 · type: milestone
+- goal: A tool can read fields such as commit, verify or files of every task with one todo call instead of one todo show per task
+- why: GitHub issue 3: 328 sequential todo show calls took 4.5 minutes
+- summary: Lets a tool read chosen fields of all listed tasks in a single call.
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — Issue 3 done: list --fields, show with several IDs, align --branch with suggestions, set --commit
+
+### T-293 · list --fields adds chosen fields of every task to list --json
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: cli
+- milestone: T-292
+- why: GitHub issue 3: todo list --json leaves out commit, so an audit of every done task needs one todo show per task
+- summary: todo list --json --fields commit,verify returns those fields for every listed task in one call.
+- files: src/cli/list.rs,src/ops/read.rs,tests/cmd_list.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
+- accept: todo list --json --fields commit,verify puts a values object with those two keys (string or null) in each row, the key is absent without --fields, an unknown field name gives null, text output is unchanged, and all checks pass
+- verify: cargo test --all-features --test cmd_list
+- verified: 2026-12-16
+- commit: 4a2286e
+- reqs: R-READ-1
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — todo list --json --fields commit,verify returns those fields for every listed task in one call, replacing one todo show per task
+
+### T-294 · align --branch checks done commits are on a branch, and suggests the commit for a missing one
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: git
+- milestone: T-292
+- why: GitHub issue 3: an audit of every done task's commit had to be rebuilt outside todo, and a commit lost to a history rewrite stayed in the task with no hint of the right one
+- summary: todo align can check that every finished task's commit is on a given branch, and names the likely commit when a recorded one no longer exists.
+- files: src/cli/align.rs,tests/cmd_align.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
+- accept: todo align --branch main reports COMMIT_NOT_ON_BRANCH for a done task whose commit exists but is not reachable from main, an unknown branch is an error, COMMIT_MISSING findings carry suggested commits whose subject starts with the task ID, and all checks pass
+- verify: cargo test --all-features --test cmd_align
+- verified: 2026-12-16
+- commit: d0254e3
+- reqs: R-GIT-1
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — todo align --branch main reports done tasks whose commit is not on that branch, and a missing commit gets the commits that start with the task ID as a suggestion
+
+### T-295 · show takes several task IDs and returns them in one call
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: cli
+- milestone: T-292
+- why: GitHub issue 3: todo show accepts exactly one ID, so reading many tasks costs one process each
+- summary: todo show T-1 T-2 T-3 prints or returns all of those tasks in one call.
+- files: src/cli/show.rs,tests/cmd_show.rs,docs/requirements.md,docs/json.md,CHANGELOG.md
+- accept: todo show T-1 T-2 prints the blocks one after another, --json returns data.tasks as an array of the same objects show returns for one ID (a single ID keeps its old shape), an unknown ID fails the whole call, and all checks pass
+- verify: cargo test --all-features --test cmd_show
+- verified: 2026-12-16
+- commit: 480b595
+- reqs: R-READ-2
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — todo show T-1 T-2 reads several tasks in one call; --json returns data.tasks for more than one ID
+
+### T-296 · set --commit corrects a done task's commit, checked like done --commit
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: feature · area: cli
+- milestone: T-292
+- why: GitHub issue 3: a commit lost to a history rewrite can only be fixed with set --field commit=, which checks nothing
+- summary: todo set T-1 --commit <hash> fixes the recorded commit of a finished task after checking that the commit exists and fits the task's files.
+- files: src/cli/set.rs,tests/cmd_set_commit.rs,docs/requirements.md,CHANGELOG.md
+- accept: todo set T-1 --commit <hash|HEAD> replaces the commit of a done task when the commit exists and lies inside the task's files, refuses an unknown commit, a commit outside the files without --force, and a task that is not done, and all checks pass
+- verify: cargo test --all-features --test cmd_set_commit
+- verified: 2026-12-16
+- commit: ba574b1
+- reqs: R-WRITE-4
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — todo set T-1 --commit <hash> fixes the commit of a done task after checking that it exists and stays inside the task's files
+
+### T-297 · A verify command starts with todo's own environment, and a test and the docs say so
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 2 · type: chore · area: verify
+- milestone: T-289
+- why: GitHub issue 2 part 4: uv run in a verify line used the system Python in linked worktrees; todo could not be shown to cause it, so what todo does is pinned and written down for the next report
+- summary: Pins and documents how a check line is started: in the task's folder, through the configured shell, with todo's own environment unchanged.
+- files: tests/cmd_verify.rs,docs/requirements.md,CHANGELOG.md
+- accept: a test shows a verify command sees the environment variables todo was started with, including VIRTUAL_ENV, and runs in the folder of the worktree; R-VERIFY-1 says so; all checks pass
+- verify: cargo test --all-features --test cmd_verify
+- verified: 2026-12-16
+- commit: 1e83363
+- reqs: R-VERIFY-1
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — A test and the requirements now say that a check line starts with todo's own environment unchanged; the uv problem could not be traced to todo
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
