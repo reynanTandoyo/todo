@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.4.0 -->
+<!-- todo-tool: 1.5.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2417,6 +2417,31 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
 - note (2026-12-16, claude-main): done — Reuse recorded commit; list --given-back; verify --retry-given-back; 3-line give-back note
+
+### T-300 · GitHub issue 5: limit the verify wave and skip old tasks
+- status: done
+- owner: claude-main
+- priority: P1 · difficulty: 1 · type: milestone
+- goal: A verify wave can be limited to given tasks, and tasks finished before waves were used can be marked without running.
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — issue 5 fixed
+
+### T-301 · verify --only, --dry-run and --mark-verified
+- status: done
+- owner: claude-main
+- priority: P1 · difficulty: 1
+- milestone: T-300
+- why: GitHub issue 5: a wave of 419 tasks ran for hours and reopened old work
+- files: src/cli/verify.rs,src/ops/task_ops.rs,tests/cmd_given_back.rs,docs/requirements.md,docs/format.md,docs/json.md,CHANGELOG.md
+- accept: verify --wave --only runs only the listed tasks; --dry-run lists them; --mark-verified marks old tasks without running.
+- verify: cargo test --test cmd_given_back
+- verified: 2026-12-16
+- commit: e56de34
+- reqs: R-VERIFY-6
+- by: Reynan Henry Tandoyo
+- note (2026-12-16, claude-main): added
+- note (2026-12-16, claude-main): done — verify --only, --dry-run, --mark-verified
 
 ## Questions
 
