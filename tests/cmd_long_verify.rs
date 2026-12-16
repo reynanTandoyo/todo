@@ -3,7 +3,7 @@
 
 mod common;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::Output;
 
 use tempfile::TempDir;
@@ -27,7 +27,7 @@ fn project(tmp: &TempDir, toml: Option<&str>) -> (PathBuf, PathBuf, PathBuf) {
     (home, work, todo_file)
 }
 
-fn done(home: &PathBuf, work: &PathBuf, extra: &[&str]) -> Output {
+fn done(home: &Path, work: &Path, extra: &[&str]) -> Output {
     let mut args = vec!["done", "T-001", "--agent", "alice"];
     args.extend_from_slice(extra);
     run_todo(home, work, &args, &[("TODO_TEST_NOW", NOW)]).unwrap()
