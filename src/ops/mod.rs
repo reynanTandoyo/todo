@@ -80,7 +80,7 @@ pub use read::{
 pub use rules::{
     ClaimPlan, OwnershipDecision, ReleasePlan, StatusCommand, TaskCommand, allowed_commands_from,
     bad_transition_error, check_ownership, check_promotable, forced_note_text, plan_claim,
-    plan_release, validate_transition,
+    plan_release, validate_done_from_blocked, validate_transition,
 };
 pub use task_ops::{
     DoneCheck, NewTask, OpEnv, SetChange, StepsInput, TaskOp, highest_task_number, steps_from_text,

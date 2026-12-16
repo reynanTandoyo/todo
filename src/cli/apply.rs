@@ -839,6 +839,7 @@ fn apply_task_op(
                 check: passed.map_or(DoneCheck::NotChecked, |command| DoneCheck::Passed {
                     command,
                 }),
+                from_blocked: false,
             },
         ),
         ApplyOp::Drop { task, note } => (

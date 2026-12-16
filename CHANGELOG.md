@@ -14,6 +14,9 @@ All notable changes to `todo` are documented in this file.
 
 ### Added
 
+- `todo done T-001 --from-blocked --note "..."` closes a blocked task in one step. It writes the notes
+  `unblocked — closed from blocked: <reason>` and `done — <note>`, so the history shows blocked, then done
+  (`R-WRITE-22`, GitHub issue 9).
 - `verify_refuse` in `todo.toml` lists texts of a long build or install (default: `pnpm build`,
   `npm run build`, `cargo build --release`, `setup.exe` and a few more). `done` refuses a `verify`
   line that contains one before it runs, with the new error code `VERIFY_TOO_LONG`;

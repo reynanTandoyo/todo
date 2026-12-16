@@ -19,7 +19,7 @@ use crate::ops::verify::{self, CheckOutcome};
 use crate::ops::verify_lint::long_verify_pattern;
 use crate::ops::{
     DoneCheck, OpsConfig, StatusCommand, TaskOp, VerifyWhen, file_label, parse_doc_for_write,
-    resolve_task_in_doc, validate_transition,
+    resolve_task_in_doc, validate_done_from_blocked, validate_transition,
 };
 use crate::output::Output;
 use crate::state::StateDir;
@@ -67,6 +67,11 @@ pub struct Args {
     /// (a build or an install), which `done` otherwise refuses before running it.
     #[arg(long)]
     pub allow_long_verify: bool,
+
+    /// Close a `blocked` task in one step: it is unblocked, claimed and finished under one lock, and
+    /// a note records why it was blocked. Without it a blocked task is refused.
+    #[arg(long)]
+    pub from_blocked: bool,
 }
 
 /// Whether `TODO_DEFER_VERIFY` asks every `done` to defer its check (`1`, `true` or `yes`).
@@ -164,6 +169,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         scope: &scope,
         uncommitted: &uncommitted,
         check,
+        from_blocked: args.from_blocked,
     };
     let res = edit_one_task(ctx, out, META.name, &args.task, &op, &cfg, Some(found))?;
     report_task_ready_checked(out, META.name, &res, true, Some(state));
@@ -229,13 +235,17 @@ fn plan_check(
     let doc = parse_doc_for_write(&bytes, &label, cfg)?;
     let task = resolve_task_in_doc(&doc, &args.task)?;
     let id = cfg.id_config.format_id(task.id);
-    validate_transition(
-        task,
-        StatusCommand::Done,
-        ctx.require_agent()?,
-        ctx.force,
-        &id,
-    )?;
+    if args.from_blocked {
+        validate_done_from_blocked(task, ctx.require_agent()?, ctx.force, &id)?;
+    } else {
+        validate_transition(
+            task,
+            StatusCommand::Done,
+            ctx.require_agent()?,
+            ctx.force,
+            &id,
+        )?;
+    }
     // R-SCOPE-2 before any command: a commit outside the task's files, or a missing commit, is
     // refused here. The change checks it again under the lock.
     check_done_commit(task, cfg, scope, ctx.force, &id)?;

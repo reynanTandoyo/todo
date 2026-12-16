@@ -456,6 +456,21 @@ or with `--json` the task as it is after the change.
   unless `--force` is given (`OUT_OF_SCOPE`). A task that is not done is refused (`BAD_VALUE`, exit
   1). `set --field commit=...` stays possible and checks nothing.
 
+- **R-WRITE-22 COULD** From v1.7 `done <task> --from-blocked` closes a blocked task in one step
+  (GitHub issue 9). A task blocked on purpose (a live check that can only run after a build) took
+  `unblock`, `claim` and `done`; `done` alone refused it without `--force`.
+  - The task must be `blocked`; any other status is refused (`BAD_TRANSITION`, exit 1). It becomes
+    `done` in one write under one lock, owned by the calling agent, without `claimed`. Another
+    agent's ownership still needs `--force`, as for every status change.
+  - Two notes are added in this order: `unblocked — closed from blocked: <the reason it was
+    blocked>` (`no reason recorded` when no note gives one) and the usual `done — <note>`, so the
+    history shows blocked, then done.
+  - The check of the task's `verify` line, the commit rules and the scope rules (R-VERIFY-1,
+    R-SCOPE-2, R-SCOPE-3) run as for any `done`. Without the flag a blocked task is refused as
+    before.
+  - A test covers the closing and the two notes in order, the refusal without the flag, and the
+    refusal on a task that is not blocked.
+
 - **R-WRITE-21 COULD** From v1.5 `done` reuses the commit a task already has (GitHub issue 4). A task
   that `verify --wave` gave back keeps its `commit`; closing it again needed `--commit` and `--force`
   once more, because the old commit was checked against the task's `files` a second time.

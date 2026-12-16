@@ -14,7 +14,7 @@ use crate::ops::milestone;
 use crate::ops::pipeline::{build_claim_edits_with_note, build_release_edits};
 use crate::ops::rules::{
     OwnershipDecision, StatusCommand, TaskCommand, check_ownership, check_promotable,
-    forced_note_text, plan_claim, plan_release, validate_transition,
+    forced_note_text, plan_claim, plan_release, validate_done_from_blocked, validate_transition,
 };
 use crate::ops::scope::{CommitScope, check_claim_files, check_done_commit, check_done_committed};
 use crate::ops::verify::failed_checks_since_restart;
@@ -92,6 +92,9 @@ pub enum TaskOp<'a> {
         uncommitted: &'a [String],
         /// What the check did, recorded with the change (`R-VERIFY-1`).
         check: DoneCheck<'a>,
+        /// `done --from-blocked` (`R-WRITE-22`): the task is `blocked` and is closed in one step;
+        /// the note `unblocked — closed from blocked: <reason>` comes before the `done` note.
+        from_blocked: bool,
     },
     /// `done` whose `verify` command failed (`R-VERIFY-1`): the task stays claimed, `attempts` is
     /// raised by one and the note `verify failed — <last line>` is added. When this failure is the
@@ -441,7 +444,17 @@ impl TaskOp<'_> {
                     Self::Stuck { .. } => StatusCommand::Stuck,
                     _ => StatusCommand::Reopen,
                 };
-                let (next, ownership) = validate_transition(task, cmd, agent, env.force, &id_str)?;
+                let (next, ownership) = if matches!(
+                    self,
+                    Self::Done {
+                        from_blocked: true,
+                        ..
+                    }
+                ) {
+                    validate_done_from_blocked(task, agent, env.force, &id_str)?
+                } else {
+                    validate_transition(task, cmd, agent, env.force, &id_str)?
+                };
                 builder.set_status(next);
                 match self {
                     Self::Done { .. } | Self::Answer { .. } => {
@@ -579,6 +592,22 @@ impl TaskOp<'_> {
         } = self
         {
             builder.add_note(&date, agent, "verify deferred");
+        }
+        if let Self::Done {
+            from_blocked: true, ..
+        } = self
+        {
+            builder.add_note(
+                &date,
+                agent,
+                &note_with(
+                    "unblocked",
+                    Some(&format!(
+                        "closed from blocked: {}",
+                        task.blocked_reason().unwrap_or(crate::doc::NO_REASON)
+                    )),
+                ),
+            );
         }
         if let Self::Done {
             check: DoneCheck::Manual,

@@ -216,6 +216,35 @@ pub fn check_ownership(
     Ok(OwnershipDecision::Allowed)
 }
 
+/// Validates `done --from-blocked` (`R-WRITE-22`): the task must be `blocked`, and it becomes
+/// `done` in one step, owned by `agent`. Another agent's ownership needs `--force`, as for every
+/// status change; the `--force` of a plain `done` on a blocked task is not needed.
+pub fn validate_done_from_blocked(
+    task: &Task,
+    agent: &str,
+    force: bool,
+    id_str: &str,
+) -> Result<(Status, OwnershipDecision)> {
+    if task.status != Status::Blocked {
+        return Err(TodoError::new(
+            ErrorCode::BadTransition,
+            format!(
+                "--from-blocked closes a blocked task, and {id_str} is {}",
+                task.status.as_str()
+            ),
+        )
+        .with_task(id_str));
+    }
+    let ownership = check_ownership(
+        task,
+        TaskCommand::Status(StatusCommand::Done),
+        agent,
+        force,
+        id_str,
+    )?;
+    Ok((Status::Done, ownership))
+}
+
 /// Validates a general status transition (`block`, `unblock`, `done`, `drop`, `reopen`, `stuck`, or
 /// `claim`/`release`) against `R-WRITE-9` and `R-CLAIM-3`.
 ///
