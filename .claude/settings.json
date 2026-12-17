@@ -31,6 +31,16 @@
           }
         ],
         "matcher": "Edit|Write|MultiEdit"
+      },
+      {
+        "_managed_by": "phase",
+        "hooks": [
+          {
+            "command": "phase guard",
+            "type": "command"
+          }
+        ],
+        "matcher": "Bash|PowerShell|Edit|Write|MultiEdit|NotebookEdit|Agent|Task"
       }
     ],
     "SessionEnd": [
@@ -58,6 +68,15 @@
         "hooks": [
           {
             "command": "dossier brief",
+            "type": "command"
+          }
+        ]
+      },
+      {
+        "_managed_by": "phase",
+        "hooks": [
+          {
+            "command": "phase status",
             "type": "command"
           }
         ]

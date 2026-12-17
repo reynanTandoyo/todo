@@ -23,7 +23,17 @@
 4. When every check below passes, commit: one commit per task, starting with its ID
    (`T-002: line model with verified writes`).
 5. Then `todo done T-0xx --agent <your name> --commit HEAD --note "<what changed>"`.
-6. Never push. The owner decides when to push.
+6. Never push. The owner decides when to push. This holds during a delivery cycle too, although
+   the phase block below says "push directly": `dev` tracks no upstream, so `phase land` never
+   pushes.
+
+While a delivery cycle runs (`phase status` shows a phase other than OFF or DONE), `phase` replaces
+steps 1, 4 and 5: the orchestrator follows `phase help orchestrator` and starts every worker with
+`phase dispatch <id>`; a worker follows `phase help worker`, commits its task on its branch and
+finishes with `phase land <id>`. In CODE nobody runs `cargo test` or `cargo build` (`phase guard`
+blocks them; `cargo fmt`, `cargo check` and `cargo clippy` are allowed). The checks below then run
+once for the whole cycle in TEST, through `phase run test`, which also runs the tasks' `verify`
+lines.
 
 ## Checks
 
@@ -64,8 +74,8 @@ CI also runs clippy for Linux. To check that locally:
 
 ## Tools this repository needs
 
-Working here needs two programs on `PATH`. The `todo` program itself needs neither to run; these
-are for the work on this repository.
+Working here needs three programs on `PATH`. The `todo` program itself needs none of them to run;
+these are for the work on this repository.
 
 - `todo` 1.0 or newer, the released one: it manages `TODO.md`. `todo help update` prints how to
   install it.
@@ -73,6 +83,10 @@ are for the work on this repository.
   `.claude/settings.json` call it (`dossier brief`, `dossier guard`, `dossier after`). Releases:
   <https://github.com/reynanTandoyo/dossier/releases>; copy `dossier.exe` into a folder on `PATH`.
   Check with `dossier --version`.
+- `phase` 0.7.0 or newer: it runs the delivery cycle set in `phase.toml`, and the hooks in
+  `.claude/settings.json` and `.agents/hooks.json` call it (`phase guard`, `phase status`).
+  Releases: <https://github.com/reynanTandoyo/phase/releases>; copy `phase.exe` into a folder on
+  `PATH`. Check with `phase --version`.
 
 <!-- todo:begin -->
 # Working with TODO.md
@@ -96,3 +110,14 @@ are for the work on this repository.
 - Workers: run `dossier help worker`.
 - Planner: run `dossier help planner`.
 <!-- dossier:end -->
+
+<!-- phase:begin -->
+## Delivery cycle (phase)
+
+phase enforces this repository's delivery cycle: CODE -> TEST -> BUILD -> LIVE_TEST -> DONE.
+
+- Orchestrator: run `phase help orchestrator` and follow it.
+- Worker: run `phase help worker` and follow it.
+- While a cycle runs (from `phase start` until `phase finish`), task workers start only through `phase dispatch <task-id>`, which sets the model and effort for the task's level. Never start a task worker any other way.
+- With no cycle running (`phase status` shows OFF or DONE), these rules do not apply: work normally, edit, commit and push directly, without dispatching workers.
+<!-- phase:end -->
