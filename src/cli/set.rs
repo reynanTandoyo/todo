@@ -240,10 +240,11 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         &cfg,
         None,
     )?;
-    report_task_ok(out, META.name, &res);
+    // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
     if resolved_verify.is_some() {
         warn_verify_line(out, &res.found.path, &cfg, &res.task);
     }
+    report_task_ok(out, META.name, &res);
     Ok(())
 }
 

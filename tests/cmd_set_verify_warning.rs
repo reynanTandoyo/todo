@@ -5,7 +5,7 @@ mod common;
 
 use tempfile::TempDir;
 
-use common::{FIXTURE_MARKER, read_text, run_todo, setup_proj, stderr_text};
+use common::{FIXTURE_MARKER, read_text, run_todo, setup_proj, stderr_text, stdout_text};
 
 const NOW: &str = "2026-11-15T12:00:00+01:00";
 
@@ -102,6 +102,45 @@ fn set_verify_does_not_suggest_todo_verify_for_a_clean_line() {
         !stderr_text(&out).contains("try it now"),
         "{}",
         stderr_text(&out)
+    );
+}
+
+#[test]
+fn set_json_carries_the_verify_warnings_in_the_envelope() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &body(None));
+    let out = run_todo(
+        &home,
+        &work,
+        &[
+            "--json",
+            "set",
+            "T-001",
+            "--agent",
+            "alice",
+            "--yes",
+            "--verify",
+            "node check from the last step",
+        ],
+        &[("TODO_TEST_NOW", NOW)],
+    )
+    .expect("run todo");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(read_text(&todo_file).contains("- verify: node check from the last step"));
+    let envelope: serde_json::Value = serde_json::from_str(stdout_text(&out).trim())
+        .expect("set --json prints one JSON document");
+    let warnings = envelope["warnings"]
+        .as_array()
+        .unwrap_or_else(|| panic!("no warnings array in {envelope}"));
+    assert!(
+        warnings.contains(&serde_json::json!(
+            "T-001: verify: node runs the script check, which does not exist"
+        )),
+        "{envelope}"
+    );
+    assert!(
+        warnings.contains(&serde_json::json!("try it now: todo verify T-001")),
+        "{envelope}"
     );
 }
 
