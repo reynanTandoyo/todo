@@ -8,7 +8,9 @@
 use chrono::{DateTime, FixedOffset};
 use serde::Deserialize;
 
-use crate::doc::{COMBINED_PART_SEPARATOR, Document, EntryKind, LineEdit, Status, Task};
+use crate::doc::{
+    COMBINED_PART_SEPARATOR, Document, EntryKind, LineEdit, Status, Task, agent_names_equal,
+};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::milestone;
 use crate::ops::pipeline::{build_claim_edits_with_note, build_release_edits};
@@ -67,6 +69,15 @@ pub enum DoneCheck<'a> {
         /// written, so the pass is for the command that is recorded.
         command: &'a str,
     },
+}
+
+/// Where `unblock --open` or `unblock --owner` puts a blocked task (R-WRITE-5, DEC-077).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UnblockTarget<'a> {
+    /// `unblock --open`: open, owner and claim removed.
+    Open,
+    /// `unblock --owner <NAME>`: claimed by NAME with a fresh claim time (R-WRITE-5).
+    Owner(&'a str),
 }
 
 /// A single-task edit with its parameters (text already resolved and checked by the caller).
@@ -166,6 +177,13 @@ pub enum TaskOp<'a> {
     Unblock {
         /// Optional note text.
         note: Option<&'a str>,
+    },
+    /// unblock --open or --owner (R-WRITE-5).
+    UnblockTo {
+        /// Optional note text.
+        note: Option<&'a str>,
+        /// Where the task goes: open, or claimed by a named agent.
+        to: UnblockTarget<'a>,
     },
     /// Give a claimed task back to the planner with the problem (`R-STUCK-1`): blocked, no owner
     /// and no claim, one more `attempts`, the note `stuck — <problem>`.
@@ -350,7 +368,7 @@ impl TaskOp<'_> {
             | Self::VerifyWaveFailed { .. } => "verify",
             Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => "drop",
             Self::Block { .. } | Self::BlockRelease { .. } => "block",
-            Self::Unblock { .. } => "unblock",
+            Self::Unblock { .. } | Self::UnblockTo { .. } => "unblock",
             Self::Stuck { .. } => "stuck",
             Self::Reopen { .. } => "reopen",
             Self::Answer { .. } => "answer",
@@ -446,7 +464,7 @@ impl TaskOp<'_> {
                         StatusCommand::Drop
                     }
                     Self::Block { .. } | Self::BlockRelease { .. } => StatusCommand::Block,
-                    Self::Unblock { .. } => StatusCommand::Unblock,
+                    Self::Unblock { .. } | Self::UnblockTo { .. } => StatusCommand::Unblock,
                     Self::Stuck { .. } => StatusCommand::Stuck,
                     _ => StatusCommand::Reopen,
                 };
@@ -461,6 +479,19 @@ impl TaskOp<'_> {
                 } else {
                     validate_transition(task, cmd, agent, env.force, &id_str)?
                 };
+                // unblock --open and --owner name their status; the transition check above still
+                // requires a blocked task and the caller's right to change it.
+                let next = match self {
+                    Self::UnblockTo {
+                        to: UnblockTarget::Open,
+                        ..
+                    } => Status::Open,
+                    Self::UnblockTo {
+                        to: UnblockTarget::Owner(_),
+                        ..
+                    } => Status::Claimed,
+                    _ => next,
+                };
                 builder.set_status(next);
                 match self {
                     Self::Done { .. } | Self::Answer { .. } => {
@@ -470,9 +501,43 @@ impl TaskOp<'_> {
                     Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => {
                         builder.remove_claimed();
                     }
-                    Self::Unblock { .. } if next == Status::Claimed => {
+                    Self::UnblockTo {
+                        to: UnblockTarget::Owner(name),
+                        ..
+                    } => {
+                        // R-WRITE-5, DEC-077: claimed by `name` with a fresh claim time. The session
+                        // follows the owner: the caller's session only when `name` is the caller, the
+                        // session of an earlier claim only when `name` already owns the task.
+                        builder.set_owner(Some(name));
                         builder.set_claimed(&OpsConfig::format_claimed_timestamp(now));
-                        builder.set_session(env.session);
+                        if agent_names_equal(name, agent) {
+                            builder.set_session(env.session);
+                        } else if !task
+                            .owner
+                            .as_deref()
+                            .is_some_and(|owner| agent_names_equal(owner, name))
+                        {
+                            builder.set_session(None);
+                        }
+                    }
+                    Self::UnblockTo {
+                        to: UnblockTarget::Open,
+                        ..
+                    } => {
+                        builder.clear_owner_if_present();
+                        builder.remove_claimed();
+                    }
+                    Self::Unblock { .. } if next == Status::Claimed => {
+                        // The session of the claim is written only for the owner's own unblock, so an
+                        // orchestrator that unblocks a worker's task leaves the worker's session alone.
+                        builder.set_claimed(&OpsConfig::format_claimed_timestamp(now));
+                        if task
+                            .owner
+                            .as_deref()
+                            .is_some_and(|owner| agent_names_equal(owner, agent))
+                        {
+                            builder.set_session(env.session);
+                        }
                     }
                     Self::Unblock { .. } => builder.remove_claimed(),
                     Self::BlockRelease { .. } => {
@@ -638,7 +703,9 @@ impl TaskOp<'_> {
             Self::Block { reason } | Self::BlockRelease { reason } => {
                 Some(note_with("blocked", Some(reason)))
             }
-            Self::Unblock { note } => Some(note_with("unblocked", note)),
+            Self::Unblock { note } | Self::UnblockTo { note, .. } => {
+                Some(note_with("unblocked", note))
+            }
             Self::Stuck { reason } => Some(note_with("stuck", Some(reason))),
             Self::Reopen { note } => Some(note_with("reopened", note)),
             Self::Answer { text } => Some(note_with("answer", Some(text))),
