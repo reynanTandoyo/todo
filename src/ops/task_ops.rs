@@ -156,6 +156,12 @@ pub enum TaskOp<'a> {
         /// Reason text.
         reason: &'a str,
     },
+    /// block --release (R-WRITE-5): block, and give the claim back in the same write as release does,
+    /// so the task holds no files (R-SCOPE-1).
+    BlockRelease {
+        /// Reason text.
+        reason: &'a str,
+    },
     /// Unblock the task, optionally with a note.
     Unblock {
         /// Optional note text.
@@ -343,7 +349,7 @@ impl TaskOp<'_> {
             | Self::VerifyMarked { .. }
             | Self::VerifyWaveFailed { .. } => "verify",
             Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => "drop",
-            Self::Block { .. } => "block",
+            Self::Block { .. } | Self::BlockRelease { .. } => "block",
             Self::Unblock { .. } => "unblock",
             Self::Stuck { .. } => "stuck",
             Self::Reopen { .. } => "reopen",
@@ -439,7 +445,7 @@ impl TaskOp<'_> {
                     Self::Drop { .. } | Self::DropTree { .. } | Self::DropWithin { .. } => {
                         StatusCommand::Drop
                     }
-                    Self::Block { .. } => StatusCommand::Block,
+                    Self::Block { .. } | Self::BlockRelease { .. } => StatusCommand::Block,
                     Self::Unblock { .. } => StatusCommand::Unblock,
                     Self::Stuck { .. } => StatusCommand::Stuck,
                     _ => StatusCommand::Reopen,
@@ -469,6 +475,11 @@ impl TaskOp<'_> {
                         builder.set_session(env.session);
                     }
                     Self::Unblock { .. } => builder.remove_claimed(),
+                    Self::BlockRelease { .. } => {
+                        // R-SCOPE-1: the owner and the claim (with its session) go in this write.
+                        builder.clear_owner_if_present();
+                        builder.remove_claimed();
+                    }
                     Self::Stuck { .. } => {
                         // R-STUCK-1: the owner and the claim (with its session) go; the level stays.
                         builder.clear_owner_if_present();
@@ -624,7 +635,9 @@ impl TaskOp<'_> {
             Self::DropWithin { milestone, reason } => {
                 Some(format!("dropped with {milestone} \u{2014} {reason}"))
             }
-            Self::Block { reason } => Some(note_with("blocked", Some(reason))),
+            Self::Block { reason } | Self::BlockRelease { reason } => {
+                Some(note_with("blocked", Some(reason)))
+            }
             Self::Unblock { note } => Some(note_with("unblocked", note)),
             Self::Stuck { reason } => Some(note_with("stuck", Some(reason))),
             Self::Reopen { note } => Some(note_with("reopened", note)),

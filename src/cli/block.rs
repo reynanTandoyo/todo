@@ -12,10 +12,11 @@ pub const META: CommandMeta = CommandMeta {
     name: "block",
     summary: "Mark a task blocked with a reason",
     kind: CommandKind::Write,
-    details: "Marks an `open` or `claimed` task as `blocked` and appends a `blocked — <reason>` note. Keeps any existing `owner` and `claimed` timestamp. Requires `--note`.",
+    details: "Marks an `open` or `claimed` task as `blocked` and appends a `blocked — <reason>` note. Keeps any existing `owner` and `claimed` timestamp. Requires `--note`. With --release, the owner, claimed and session are removed in the same write, as release does, so the task holds no files while it waits (R-SCOPE-1); without it a worker that blocks its own task keeps its files.",
     examples: &[
         "todo block T-012 --agent agent-1 --note \"waiting on API schema\"",
         "todo block T-012 --agent coordinator --force --note \"paused\"",
+        "todo block T-012 --agent coordinator --force --release --note \"postponed to the next phase\"",
     ],
 };
 
@@ -29,6 +30,10 @@ pub struct Args {
     /// Reason the task is blocked (required).
     #[arg(long, value_name = "TEXT")]
     pub note: String,
+
+    /// Give the claim back too (owner, claimed and session go), so the blocked task holds no files: for a task postponed on purpose.
+    #[arg(long)]
+    pub release: bool,
 }
 
 /// Runs `todo block <task> --note <reason>`.
@@ -41,5 +46,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             "--note reason cannot be empty for block",
         ));
     }
-    run_task_op(ctx, out, META.name, &args.task, &TaskOp::Block { reason })
+    let op = if args.release {
+        TaskOp::BlockRelease { reason }
+    } else {
+        TaskOp::Block { reason }
+    };
+    run_task_op(ctx, out, META.name, &args.task, &op)
 }
