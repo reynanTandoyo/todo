@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.6.0 -->
+<!-- todo-tool: 1.7.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2606,6 +2606,173 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - by: Reynan Henry Tandoyo
 - note (2026-12-16, claude-main): added
 - note (2026-12-16, claude-main): done — done --from-blocked closes a blocked task in one step
+
+### T-309 · GitHub issues 11 to 13: postponed tasks free their files, unblock hands a task back, verify lines name their shell
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: A postponed task no longer reserves its files and the refusal says how to free them, unblock hands a task straight back to a named worker and says what it did, and a verify line that cannot work is caught when it is written, with the shell named in the help.
+- why: GitHub issues 11, 12 and 13, filed against todo 1.6.0
+- summary: Three gaps found by an orchestrator running several workers: a postponed task kept other tasks from starting, unblocking a task given back left the worker without it, and verify lines written as prose or with PowerShell-unsafe text failed only much later.
+- note (2026-12-17, claude-main): added
+
+### T-310 · The FILES_BUSY refusal says how to free the files of a blocked task (issue 11)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 11: a task blocked on purpose kept other tasks from being claimed, and the refusal did not say that releasing it frees its files
+- summary: When a task cannot be claimed because a blocked task holds the same files, the message now names the command that frees them.
+- files: src/ops/scope.rs,src/cli/claim.rs,tests/cmd_scope.rs
+- read: src/ops/scope.rs,tests/cmd_scope.rs,docs/requirements.md
+- steps:
+  1. In src/ops/scope.rs change `holder_text(task: &Task)` to `holder_text(task: &Task, id: &str)`, and in `files_busy_error` pass each task's formatted ID (zip `busy` with the `ids` vector that is already built there).
+  2. For a blocked holder return `blocked, owned by <owner>; if nobody works on it, todo release <id> --force frees its files`. A claimed holder keeps `claimed by <owner>`. The refusal then reads, for example: `task T-002 shares files with T-001 (blocked, owned by alice; if nobody works on it, todo release T-001 --force frees its files); pass --force to claim it anyway`.
+  3. Change nothing else: the error code FILES_BUSY, the exit code 1, the `files_busy` JSON detail and `holds_files` stay as they are (a blocked task with an owner and a fresh claim still holds its files).
+  4. In src/cli/claim.rs, in META.details, after the sentence that ends `which records the override.`, add: `A blocked task with an owner holds its files too; the refusal names todo release <ID> --force, which frees them, and block --release postpones a task without holding them.`
+  5. In tests/cmd_scope.rs, in `files_busy_names_a_blocked_holder_with_its_owner`, change the expected text to `T-001 (blocked, owned by alice; if nobody works on it, todo release T-001 --force frees its files)`.
+  6. In tests/cmd_scope.rs add the test `releasing_a_blocked_holder_frees_its_files`: the same two tasks as in that test (T-001 blocked, owner alice, fresh claim, files src/a.rs; T-002 open, files src/a.rs). Run `--agent bob release T-001 --force` (exit 0), then `--json --agent bob claim T-002` succeeds (exit 0) and TODO.md shows T-001 still `- status: blocked` with `- owner: —`.
+  7. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: Claiming a task whose files a blocked task holds is refused with a message that names todo release <ID> --force, and after that release the claim succeeds without --force.
+- verify: cargo test --all-features --test cmd_scope
+- reqs: R-SCOPE-1,R-CLAIM-2
+- note (2026-12-17, claude-main): added
+
+### T-311 · block --release postpones a task without holding its files (issue 11)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 11: a postponed task kept its owner and so reserved its files; every later task with one of those files needed --force
+- summary: A task can be blocked and given back in one step, so a task put off on purpose no longer keeps other work from starting.
+- files: src/ops/task_ops.rs,src/cli/block.rs,tests/cmd_block_release.rs
+- read: src/ops/task_ops.rs,src/cli/block.rs,src/ops/edits.rs,tests/cmd_scope.rs,docs/requirements.md
+- steps:
+  1. In src/ops/task_ops.rs add a new variant to TaskOp, right after `Block`: `/// block --release (R-WRITE-5): block, and give the claim back in the same write as release does, so the task holds no files (R-SCOPE-1).` `BlockRelease { /// Reason text. reason: &'a str },`. Do not change `Block`, so src/cli/apply.rs needs no change.
+  2. In src/ops/task_ops.rs make BlockRelease behave as Block everywhere: in `name()` write `Self::Block { .. } | Self::BlockRelease { .. } => "block"`; in `build_edits`, in the `cmd` match write `Self::Block { .. } | Self::BlockRelease { .. } => StatusCommand::Block`; in the note match write `Self::Block { reason } | Self::BlockRelease { reason } => Some(note_with("blocked", Some(reason)))`. Search the file for every other `Self::Block` and handle BlockRelease the same way.
+  3. In `build_edits`, in the `match self` that follows `builder.set_status(next);`, add the arm `Self::BlockRelease { .. } => { builder.clear_owner_if_present(); builder.remove_claimed(); }`. `remove_claimed` also removes the `session` line. No other note is added.
+  4. In src/cli/block.rs add to Args: `/// Give the claim back too (owner, claimed and session go), so the blocked task holds no files: for a task postponed on purpose.` `#[arg(long)] pub release: bool,`. In run, use `TaskOp::BlockRelease { reason }` when `args.release`, else `TaskOp::Block { reason }`.
+  5. In src/cli/block.rs extend META.details with: `With --release, the owner, claimed and session are removed in the same write, as release does, so the task holds no files while it waits (R-SCOPE-1); without it a worker that blocks its own task keeps its files.` Add the example `todo block T-012 --agent coordinator --force --release --note "postponed to the next phase"`.
+  6. Ownership does not change: blocking a task another agent owns still needs --force and leaves the forced note (check_ownership already does this).
+  7. Write tests/cmd_block_release.rs; copy MARKER, fresh_claim(), block(), body() and run() from tests/cmd_scope.rs. Tests: (a) T-001 claimed by alice with a fresh claim and files src/a.rs, T-002 open with files src/a.rs: `--agent alice block T-001 --release --note postponed` exits 0; TODO.md shows `- status: blocked`, `- owner: —`, no `- claimed:` line under T-001, and a note line ending `blocked — postponed`; then `--agent bob claim T-002` exits 0. (b) Without --release, `--agent alice block T-001 --note waiting` keeps `- owner: alice` and the `- claimed:` line. (c) `--json --agent bob block T-001 --release --note x` on alice's claimed task exits 1 with error code NOT_OWNER; with `--force` it exits 0. (d) An open task without owner: `--agent bob block T-002 --release --note later` exits 0 and the task is blocked.
+  8. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: todo block <ID> --release --note ... leaves the task blocked with no owner, no claimed and no session line, and another task with the same files can then be claimed without --force.
+- verify: cargo test --all-features --test cmd_block_release --test cmd_block_drop
+- reqs: R-WRITE-5,R-SCOPE-1
+- note (2026-12-17, claude-main): added
+
+### T-312 · unblock --owner hands a task back to a worker, --open frees it, and unblock says what it did (issue 12)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 12: after a failed check gave a task back, unblock left it open with no owner, so the worker that was still running had to be told to claim it again
+- summary: An orchestrator can unblock a task straight into a named worker's hands or back to open, and unblock now says which state it chose and why.
+- depends: T-311
+- files: src/ops/task_ops.rs,src/cli/unblock.rs,tests/cmd_unblock_owner.rs
+- read: src/ops/task_ops.rs,src/ops/rules.rs,src/ops/edits.rs,src/cli/unblock.rs,src/cli/mod.rs,src/cli/release.rs,tests/cmd_session.rs,docs/requirements.md,docs/format.md
+- steps:
+  1. In src/ops/task_ops.rs add `pub enum UnblockTarget<'a> { Open, Owner(&'a str) }` with derive(Debug, Clone, Copy, PartialEq, Eq) and doc comments: Open = `unblock --open`: open, owner and claim removed; Owner = `unblock --owner <NAME>`: claimed by NAME with a fresh claim time (R-WRITE-5). It is reached as crate::ops::task_ops::UnblockTarget.
+  2. Add a new variant to TaskOp right after `Unblock`: `/// unblock --open or --owner (R-WRITE-5).` `UnblockTo { note: Option<&'a str>, to: UnblockTarget<'a> }`. Do not change `Unblock`, so src/cli/apply.rs needs no change. Handle UnblockTo as Unblock everywhere in the file: `name()` returns "unblock"; the `cmd` match maps it to StatusCommand::Unblock; the note is `note_with("unblocked", note)`.
+  3. In `build_edits`, for UnblockTo use as the new status Status::Open for `to: Open` and Status::Claimed for `to: Owner(_)` instead of `next` (validate_transition still runs first and checks that the task is blocked and who owns it); all other operations keep `builder.set_status(next)`.
+  4. In the `match self` after set_status: UnblockTo with Owner(name): `builder.set_owner(Some(name))`, `builder.set_claimed(&OpsConfig::format_claimed_timestamp(now))`, then the session: if `agent_names_equal(name, agent)` call `builder.set_session(env.session)`; else if the task's current owner equals `name` (agent_names_equal) leave the session line alone; else call `builder.set_session(None)`. UnblockTo with Open: `builder.clear_owner_if_present(); builder.remove_claimed();`.
+  5. Change the existing arm `Self::Unblock { .. } if next == Status::Claimed`: keep `builder.set_claimed(...)`, but call `builder.set_session(env.session)` only when the task's owner equals `agent` (agent_names_equal); otherwise leave the session line alone, so an orchestrator that unblocks a worker's task no longer writes its own session onto the worker's claim. The arm for an Unblock that ends open stays as it is.
+  6. In src/cli/unblock.rs add to Args: `/// Unblock straight to claimed by this agent (for a task that stuck or a failed check gave back).` `#[arg(long, value_name = "NAME")] pub owner: Option<String>,` and `/// Unblock to open and remove the owner and the claim.` `#[arg(long)] pub open: bool,`. In run: when both are given return `TodoError::new(ErrorCode::Usage, "--owner and --open cannot be combined")`; check the name with `validate_agent_name` (crate::cli, as src/cli/release.rs does); use TaskOp::UnblockTo for --owner or --open, else TaskOp::Unblock.
+  7. In src/cli/unblock.rs replace the call of `run_task_op` by what it does (see src/cli/mod.rs `run_task_op`): `let cfg = ctx.load_config()?;`, `let res = edit_one_task(ctx, out, META.name, &args.task, &op, &cfg, None)?;`, `report_task_ok(out, META.name, &res);` (both are pub(crate) in crate::cli). Then, only when `!out.is_json()`, write one more line with `out.write_line` from `res.task`: status `claimed` -> `status: claimed by <owner>`; status `open` with --open -> `status: open (--open)`; status `open` otherwise -> `status: open (it had no owner: stuck or a failed check gave it back; claim it again, or unblock with --owner <name>)`. The JSON output stays the task, unchanged.
+  8. Update META.summary to `Unblock a blocked task back to claimed or open, or hand it to a named agent`, and META.details: the default (unchanged), `--owner <NAME>` (claimed by NAME with a fresh claim time; the caller's session only when NAME is the caller), `--open` (open, owner and claim removed), that they cannot be combined, that another agent's task still needs --force, and the extra `status:` line. Add the examples `todo unblock T-012 --agent coordinator --owner worker-3 --note "fixture fixed"` and `todo unblock T-012 --agent coordinator --force --open`.
+  9. Write tests/cmd_unblock_owner.rs (helpers as in tests/cmd_scope.rs; a task given back has `- status: blocked`, `- owner: —` and a note `- note (2026-12-01, w): stuck — x`): (a) given-back task: `--agent orch unblock T-001 --owner worker-3` exits 0; TODO.md has `- status: claimed`, `- owner: worker-3`, a `- claimed:` line and no `- session:` line; stdout contains `status: claimed by worker-3`. (b) same fixture, `--agent orch unblock T-001` -> stdout contains `status: open (it had no owner`. (c) blocked task owned by alice with a fresh claim and `- session: s-alice`: `--agent orch unblock T-001 --force` -> claimed, owner alice, `- session: s-alice` still there. (d) blocked task owned by alice: `--agent alice unblock T-001 --open` -> `- status: open`, `- owner: —`, no claimed and no session line; stdout contains `status: open (--open)`. (e) `--owner a --open` exits 2. (f) blocked task owned by alice: `--json --agent orch unblock T-001 --owner bob` without --force exits 1 with NOT_OWNER. (g) `--json` output of (a) has `ok: true` and the task with status claimed.
+  10. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: unblock --owner <NAME> makes a given-back task claimed by NAME in one command; --open makes a task open without owner; the text output names the status and why; an orchestrator that unblocks a worker's task no longer writes its own session onto it.
+- verify: cargo test --all-features --test cmd_unblock_owner --test cmd_block_drop --test cmd_session --test cmd_stuck
+- reqs: R-WRITE-5,R-CLAIM-7
+- note (2026-12-17, claude-main): added
+
+### T-313 · check reports a missing interpreter script and a backtick in a PowerShell verify line (issue 13)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 13: 'node check from the last step' passed every check and failed only in the deferred wave, and a line with JavaScript backticks broke because PowerShell runs it
+- summary: todo check now catches a verify line that runs a script which is not there, and a line that PowerShell will misread because of a backtick.
+- files: src/ops/verify_lint.rs,src/cli/check.rs,tests/cmd_check.rs
+- read: src/ops/verify_lint.rs,src/cli/check.rs,src/ops/verify.rs,src/ops/config.rs,docs/requirements.md
+- steps:
+  1. In src/ops/verify_lint.rs add three constants with doc comments: `INTERPRETERS: &[&str] = &["node", "python", "python3", "py", "ruby", "perl", "php"]`; `CODE_FLAGS: &[&str] = &["-e", "-c", "-m", "-p", "-r", "--eval", "--print", "--require"]` (a flag that runs code or a module instead of a script); `VALUE_FLAGS: &[&str] = &["-X", "-W", "--import", "--loader"]` (a flag whose value is the next word).
+  2. In `verify_line_problems`, inside the per-segment loop after `let name = program_name(program);`, when INTERPRETERS contains `name`, find the script: walk the tokens after the program; a token in CODE_FLAGS, or one that starts with `--eval=`, `--print=` or `--require=`, ends the search with no script; a token in VALUE_FLAGS is skipped together with the next token; any other token that starts with `-` is skipped; the first other token is the script.
+  3. When there is a script, report nothing if it contains any of `$`, `*`, `{`, a backtick or `%`, or if `is_test_file(script)` is true (the existing loop already reports a missing test file). Otherwise let `relative = join_relative(&prefix, script)`; the script exists when `base.join(&relative)` is a file or a folder, or, for `node` only, when `base.join(format!("{relative}{ext}"))` is a file for one of `.js`, `.mjs`, `.cjs`, `.ts`; it is also fine when `covered(&relative, files)`. When it does not exist push `format!("{name} runs the script {relative}, which does not exist")`.
+  4. Add `pub fn runs_in_powershell(verify_shell: &[String]) -> bool`: an empty list means the built-in choice, so return `cfg!(windows)`; otherwise return whether `program_name(&verify_shell[0])` (use `first()`) is `pwsh` or `powershell`. Doc comment: the shell that runs a verify line is chosen as in src/ops/verify.rs `spawn_shell` (R-CFG-2).
+  5. Add `pub fn powershell_backtick(line: &str, powershell: bool) -> Option<String>`: `None` when `!powershell`, when `crate::ops::verify::is_manual(line)`, or when the line holds no backtick; otherwise `Some("the line runs in PowerShell, where the backtick escapes the next character; put code that needs backticks into a script file".to_string())`.
+  6. Add `pub fn verify_line_warnings(line: &str, base: &Path, files: &[&str], verify_shell: &[String], verify_refuse: &[String]) -> Vec<String>`: every warning `todo check` gives for a verify line, in this order: `verify_line_problems(line, base, files)`, `verify_line_unrunnable(line)`, `powershell_backtick(line, runs_in_powershell(verify_shell))`, and the long-build text moved here from src/cli/check.rs: `format!("it matches the long-build pattern \"{pattern}\" (verify_refuse); done will refuse it")` for `long_verify_pattern(line, verify_refuse)`. Doc comment names R-CHECK-1 and says add and set print the same list.
+  7. In src/cli/check.rs `warn_verify_lines`, replace the `long` value and the `problems` chain by `verify_line_warnings(line, base, &files, &cfg.verify_shell, &cfg.verify_refuse)`; the printed format stays `{label}:{line}: {ID}: verify: {problem}`. Remove the imports that are no longer used.
+  8. Unit tests in the tests module of src/ops/verify_lint.rs (use its `project()` temp folder helper): `node check from the last step` -> exactly one problem from verify_line_problems, containing `node runs the script check, which does not exist`; with `check.js` created -> none; `python -m pytest`, `node -e "1"`, `node --test` -> none; `python -X dev tools/run.py` with tools/run.py created -> none; `python tools/gen.py` with `tools/gen.py` in files -> none; `node test/a.test.js` missing -> one problem, the test-file one; `powershell_backtick("node -e `x`", true)` is Some, with false is None, and `powershell_backtick("manual: check `x`", true)` is None; `runs_in_powershell(&[])` equals `cfg!(windows)`, `["pwsh", "-Command"]` is true, `["C:/Tools/PowerShell.exe"]` is true, `["bash", "-c"]` is false.
+  9. In tests/cmd_check.rs add one case next to the existing verify-line warnings: a task with `- verify: node check from the last step` -> the output of `check` contains `verify: node runs the script check, which does not exist`, and the exit code is the one the file gives without that warning.
+  10. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: todo check warns about 'node check from the last step' (the script check does not exist) and about a backtick in a line that runs in PowerShell; verify_line_warnings returns every verify warning in one list.
+- verify: cargo test --all-features --lib --test cmd_check
+- reqs: R-CHECK-1
+- note (2026-12-17, claude-main): added
+
+### T-314 · set prints every verify warning and suggests todo verify; the help and planner rules name the shell (issue 13)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 13: add accepted prose verify lines without a word, and neither the --verify help nor the rules said that PowerShell runs the line
+- summary: Writing a verify line with set now shows the same warnings as todo check and points to todo verify to try it, and the help and the planner rules say which shell runs it.
+- depends: T-313
+- files: src/cli/set.rs,src/agents/planner.md,tests/cmd_set_verify_warning.rs
+- read: src/cli/set.rs,src/cli/check.rs,src/ops/verify_lint.rs,src/cli/mod.rs,src/agents/planner.md,tests/cmd_set_verify_warning.rs,docs/requirements.md
+- steps:
+  1. In src/cli/set.rs add `pub(crate) fn warn_verify_line(out: &mut Output, todo_path: &Path, cfg: &OpsConfig, task: &TaskJson)`: return when `task.verify` is None; `base` is `todo_path.parent()` (use `Path::new(".")` when it is None or empty); `files: Vec<&str>` comes from `task.files` through `crate::ops::scope::raw_entries`, as warn_verify_lines in src/cli/check.rs does; call `verify_line_warnings(line, base, &files, &cfg.verify_shell, &cfg.verify_refuse)` (from crate::ops::verify_lint); print each as `out.warn(format!("{}: verify: {w}", task.id))`, and when there was at least one, one more `out.warn(format!("try it now: todo verify {}", task.id))`. Doc comment: R-CHECK-1; add and set call it after the write, and it never changes the exit code.
+  2. In src/cli/set.rs `run`, replace the final `run_task_op(...)` call and the `verify_line_unrunnable` loop: do what run_task_op does (`let cfg = ctx.load_config()?;`, `let res = edit_one_task(ctx, out, META.name, &args.task, &TaskOp::Set { changes: &changes }, &cfg, None)?;`, `report_task_ok(out, META.name, &res);`) and then, when `resolved_verify` is Some, `warn_verify_line(out, &res.found.path, &cfg, &res.task)`. If `cfg` is already loaded earlier in run, reuse it. Remove imports that are no longer used.
+  3. In src/cli/set.rs the doc comment of the `verify` argument becomes: `New verify field value: one command line that checks the task. It runs in PowerShell 7 (pwsh), else Windows PowerShell, on Windows and in sh -c elsewhere, unless verify_shell in todo.toml names another shell; todo verify <ID> tries it at once.` (put names in backticks as the other doc comments do).
+  4. In src/agents/planner.md, after the bullet that starts `- A task at the target level needs`, add this bullet, wrapped like the others at 100 characters: `- A verify line runs in PowerShell on Windows (pwsh, else powershell.exe) and in sh -c elsewhere, unless verify_shell in todo.toml names another shell; in PowerShell the backtick escapes, so put such code in a script file. Try a new line at once with todo verify <id>.` Put `verify`, `pwsh`, `powershell.exe`, `sh -c`, `verify_shell`, `todo.toml` and `todo verify <id>` in backticks.
+  5. In tests/cmd_set_verify_warning.rs add a test: `set T-001 --verify "node check from the last step"` exits 0, writes the line, and stderr contains `T-001: verify: node runs the script check, which does not exist` and `try it now: todo verify T-001`; a clean line (`cargo --version`) prints no `try it now`. Adjust existing assertions only if the ID text changed (the warning now uses the canonical ID).
+  6. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: set --verify prints every warning todo check gives for the line plus 'try it now: todo verify <ID>', and todo help set and todo help planner name the shell.
+- verify: cargo test --all-features --test cmd_set_verify_warning --test cmd_help_roles
+- reqs: R-CHECK-1
+- note (2026-12-17, claude-main): added
+
+### T-315 · Changelog for GitHub issues 11 to 13
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: The next release notes must say what changed for issues 11 to 13
+- summary: The changelog lists what the fixes for the three issues changed, for the next release.
+- depends: T-310,T-311,T-312,T-313,T-314,T-316
+- files: CHANGELOG.md
+- read: CHANGELOG.md,docs/requirements.md
+- steps:
+  1. Read the done notes of the tasks of this milestone (todo show <ID> for each of T-310 to T-314 and T-316) and docs/requirements.md (R-WRITE-5, R-SCOPE-1, R-CHECK-1, the parts marked From v1.8).
+  2. In CHANGELOG.md, under `## [Unreleased]`, add a `### Added` and a `### Changed` section in the style of the 1.7.0 entry, one bullet for each user-visible change, each ending with its requirement ID and the issue in the form `(R-..., GitHub issue N)`: block --release (issue 11); the FILES_BUSY refusal names todo release for a blocked task (issue 11); unblock --owner and --open (issue 12); unblock says which status it chose and why, and keeps a worker's session when someone else unblocks (issue 12); a missing interpreter script and a backtick in a PowerShell line are reported by check, add and set (issue 13); add warns about verify lines as set does, and both suggest todo verify (issue 13); the help and the planner rules name the shell (issue 13).
+  3. Change nothing else in the repository.
+- accept: CHANGELOG.md under Unreleased has one bullet per user-visible change of issues 11, 12 and 13, each naming its requirement and issue.
+- verify: foreach ($n in 11,12,13) { if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "GitHub issue $n" -Quiet)) { exit 1 } }
+- reqs: R-WRITE-5,R-SCOPE-1,R-CHECK-1
+- note (2026-12-17, claude-main): added
+
+### T-316 · add prints every verify warning and suggests todo verify; its help names the shell (issue 13)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: GitHub issue 13: add accepted prose verify lines without a word, and its --verify help did not say that PowerShell runs the line
+- summary: Adding a task with a verify line now shows the same warnings as todo check and points to todo verify, and the help says which shell runs the line.
+- depends: T-314
+- files: src/cli/add.rs,tests/cmd_add_verify_warning.rs
+- read: src/cli/add.rs,src/cli/set.rs,tests/cmd_set_verify_warning.rs,docs/requirements.md
+- steps:
+  1. In src/cli/add.rs single add: at the end of `run`, after the result is printed, when `verify_val` is Some, call `crate::cli::set::warn_verify_line(out, &res.found.path, &cfg, &res.value.1)` (added by the task before this one; it prints every verify warning and `try it now: todo verify <ID>`).
+  2. In src/cli/add.rs `run_batch_from`, after the result is printed: `let (found, cfg) = ctx.load_config_with_found()?;` and call `warn_verify_line(out, &found.path, &cfg, task)` for each task in `res.added`.
+  3. In src/cli/add.rs the doc comment of the `verify` argument becomes: `verify field value: one command line that checks the task. It runs in PowerShell 7 (pwsh), else Windows PowerShell, on Windows and in sh -c elsewhere, unless verify_shell in todo.toml names another shell; todo verify <ID> tries it at once.` (names in backticks as the other doc comments do).
+  4. Write tests/cmd_add_verify_warning.rs (helpers as in tests/cmd_set_verify_warning.rs): `add --title X --priority P1 --difficulty 1 --verify "node check from the last step"` exits 0, the task is written, and stderr contains `T-001: verify: node runs the script check` and `try it now: todo verify T-001`; `add --from -` with two JSON lines (stdin), one of them with that verify, warns for that task's ID only; an add without verify prints no warning.
+  5. Run cargo fmt --all, then the verify line, then the three checks of AGENTS.md.
+- accept: add --verify and add --from print every warning todo check gives for each verify line plus 'try it now: todo verify <ID>', and todo help add names the shell.
+- verify: cargo test --all-features --test cmd_add_verify_warning --test cmd_add --test cmd_add_from
+- reqs: R-CHECK-1
+- note (2026-12-17, claude-main): added
 
 ## Questions
 

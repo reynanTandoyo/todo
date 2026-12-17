@@ -184,7 +184,7 @@ first line of the file.
 | `status` | `open`, `claimed`, `blocked`, `done` or `dropped` | `open` |
 | `owner` | an agent name (§11); `—` means nobody (`-`, `none` and empty are read the same way) | nobody |
 | `claimed` | local date and time with UTC offset, `2026-11-15T14:03+01:00` | no claim time; a claimed task without one counts as stale |
-| `session` | the agent session that made the claim (an opaque ID such as Claude Code's `session_id`); written by `claim`, `next --claim` and `unblock` when a session is known, removed whenever `claimed` is removed | no session |
+| `session` | the agent session that made the claim (an opaque ID such as Claude Code's `session_id`); written by `claim`, `next --claim` and `unblock` when a session is known (from todo 1.8 `unblock` writes it only when the calling agent is the new owner, and keeps it when the owner stays someone else), removed whenever `claimed` is removed | no session |
 | `priority` | one of the configured priorities (default `P0`, `P1`, `P2`, `P3`, most urgent first); may carry other parts, see below | no priority; sorted after all priorities |
 | `difficulty` | the task's level: one of the configured `difficulties` (default `1` to `5`, easiest first; `easy`, `medium`, `hard` before format 3); how much is left to find out, guess or decide, not how urgent | none; `add` requires it of a task, `next` never hands out a task without it, and `todo plan` lists it |
 | `type` | free text, or one of the configured `types`; `milestone`, `question` and `idea` are always allowed and set the kind (§16) | none (a task) |

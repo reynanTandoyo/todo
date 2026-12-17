@@ -345,6 +345,27 @@ or with `--json` the task as it is after the change.
 - **R-WRITE-5 MUST** `block <task> --note T` marks the task blocked, with the reason as a note.
   `unblock <task> [--note T]` makes it claimed again if it has an owner (refreshing the claim time),
   open otherwise.
+  From v1.8 (GitHub issues 11 and 12):
+  - `block <task> --note T --release` also gives the claim back in the same write, as `release`
+    does (R-WRITE-3): the owner, `claimed` and `session` go, and the note is `blocked — T` as
+    before. A task postponed this way holds no files (R-SCOPE-1). Without `--release`, `block` keeps
+    the owner and the claim as before, because a worker that blocks its own task may have unfinished
+    edits in those files.
+  - `unblock <task> --owner <NAME>` makes the task `claimed` by `NAME`, with a fresh claim time, in
+    one write: an orchestrator hands a task that `stuck` or a failed check gave back (and so has no
+    owner) straight back to the worker that is still running. `NAME` must be a valid agent name
+    (`USAGE`, exit 2, otherwise, as for `--agent`).
+  - `unblock <task> --open` makes the task `open` and removes the owner, `claimed` and `session`,
+    whether or not it had an owner. `--owner` and `--open` together are refused (`USAGE`, exit 2).
+  - `session` follows the owner: it is written only when the new owner is the calling agent (with the
+    caller's session, R-CLAIM-7); it stays as it was when the owner does not change and is not the
+    caller; and it is removed when the owner changes to someone else or goes.
+  - The ownership rules do not change: unblocking a task another agent owns needs `--force` and
+    leaves the forced note (R-CLAIM-3).
+  - The text output says which status the task got and why, on the line after `<ID>: unblock ok`:
+    `status: claimed by <owner>`, or `status: open (it had no owner: stuck or a failed check gave it
+    back; claim it again, or unblock with --owner <name>)`, or `status: open (--open)`. The JSON
+    output is the task, as before.
 - **R-WRITE-6 MUST** `drop <task> --note T` marks a task that won't be done as dropped, with the
   reason as a note.
 - **R-WRITE-7 MUST** `note <task> <text>` (or `--text T`) adds a dated note. Anyone may add notes,
@@ -620,6 +641,29 @@ or with `--json` the task as it is after the change.
   but has real arguments (`flutter test test/a_test.dart`) is not reported, so `check` does not depend
   on what is installed on this PC. A hand check (R-VERIFY-7) is not reported. `set --verify` prints the same warnings on standard error after it wrote the line; they
   never change an exit code.
+  From v1.8 (GitHub issue 13):
+  - An interpreter that is given a script which is not there is reported: when the program of a
+    segment is `node`, `python`, `python3`, `py`, `ruby`, `perl` or `php`, its first argument that is
+    not a flag is the script. Flags are skipped (`-X`, `-W`, `--import` and `--loader` with the value
+    after them); a flag that runs code or a module instead of a script
+    (`-e`, `-c`, `-m`, `-p`, `-r`, `--eval`, `--print`, `--require`) ends the search, and a script
+    with shell syntax in it (`$`, `*`, `{`, `` ` ``, `%`) is left alone. It is reported as `<program>
+    runs the script <path>, which does not exist` unless the path is a file or folder, or (for
+    `node`) a file with `.js`, `.mjs`, `.cjs` or `.ts` added, or is named in the task's `files`. A
+    test file already reported as a missing test file is not reported twice. This catches
+    `node check from the last step`.
+  - A line that runs in PowerShell (no `verify_shell` on Windows, or a `verify_shell` whose program
+    is `pwsh` or `powershell`) and holds a backtick is reported: `the line runs in PowerShell, where
+    the backtick escapes the next character; put code that needs backticks into a script file`.
+  - `add --verify` (and the `verify` of each task of `add --from`) and `set --verify` print every
+    warning `check` would give for the line (the folder and file problems, the not-a-command
+    problems, the PowerShell backtick and the `verify_refuse` match), as `<ID>: verify: <reason>` on
+    standard error, followed by one line `try it now: todo verify <ID>`. The write happens anyway and
+    the exit code does not change.
+  - The help of `add --verify` and `set --verify` and the planner rules (`todo help planner`) say
+    which shell runs the line: PowerShell 7 (`pwsh`), else Windows PowerShell, on Windows, and
+    `sh -c` elsewhere, unless `verify_shell` in `todo.toml` names another; and that `todo verify
+    <ID>` tries a line at once.
 - **R-CHECK-2 COULD** `check --fix` makes mechanical repairs only — canonical IDs and separators, a
   missing `status: open`, leftover temporary files, an outdated rules block — and reports the rest.
 
@@ -1765,6 +1809,10 @@ same checkout.
     holds. `claim <task>` on such a task is refused (exit 1, `FILES_BUSY`) naming the task in the
     way, unless `--force`, which adds a note (format.md §9). A task without `files` is handed out as
     before v0.8 and holds nothing.
+  - From v1.8 (GitHub issue 11) the refusal says how to free the files of a blocked task in the way:
+    `T-005 (blocked, owned by bob; if nobody works on it, todo release T-005 --force frees its
+    files)`. A blocked task with an owner keeps holding its files, since its owner may have unfinished
+    edits in them; `block --release` (R-WRITE-5) postpones a task without holding them.
   - `list --ready` marks tasks held back for this reason; `show --json` lists the overlapping tasks
     held by others (`files_busy`).
   - Locking: 10 parallel `next --claim` on tasks that pairwise share files hand out tasks that never
