@@ -2635,6 +2635,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Claiming a task whose files a blocked task holds is refused with a message that names todo release <ID> --force, and after that release the claim succeeds without --force.
 - verify: cargo test --all-features --test cmd_scope
+- verified: 2026-12-17
 - commit: feb6135074622df40d5f4be5de4934fb5eface18
 - reqs: R-SCOPE-1,R-CLAIM-2
 - by: Reynan Henry Tandoyo
@@ -2662,6 +2663,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo block <ID> --release --note ... leaves the task blocked with no owner, no claimed and no session line, and another task with the same files can then be claimed without --force.
 - verify: cargo test --all-features --test cmd_block_release --test cmd_block_drop
+- verified: 2026-12-17
 - commit: 310099831546cf13efb83670e955ab9ce7cf233e
 - reqs: R-WRITE-5,R-SCOPE-1
 - by: Reynan Henry Tandoyo
@@ -2692,6 +2694,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: unblock --owner <NAME> makes a given-back task claimed by NAME in one command; --open makes a task open without owner; the text output names the status and why; an orchestrator that unblocks a worker's task no longer writes its own session onto it.
 - verify: cargo test --all-features --test cmd_unblock_owner --test cmd_block_drop --test cmd_session --test cmd_stuck
+- verified: 2026-12-17
 - commit: 6875e4701c575c37e5590fc6651e2c6f6919647c
 - reqs: R-WRITE-5,R-CLAIM-7
 - by: Reynan Henry Tandoyo
@@ -2721,6 +2724,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo check warns about 'node check from the last step' (the script check does not exist) and about a backtick in a line that runs in PowerShell; verify_line_warnings returns every verify warning in one list.
 - verify: cargo test --all-features --lib --test cmd_check
+- verified: 2026-12-17
 - commit: 168561e16f726f05499e1ab7eaa1721268f2143d
 - reqs: R-CHECK-1
 - by: Reynan Henry Tandoyo
@@ -2747,6 +2751,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --verify prints every warning todo check gives for the line plus 'try it now: todo verify <ID>', and todo help set and todo help planner name the shell.
 - verify: cargo test --all-features --test cmd_set_verify_warning --test cmd_help_roles
+- verified: 2026-12-17
 - commit: 7f1927122d6b66b1c8eb158deb9c42207eeecf01
 - reqs: R-CHECK-1
 - by: Reynan Henry Tandoyo
@@ -2770,6 +2775,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   3. Change nothing else in the repository.
 - accept: CHANGELOG.md under Unreleased has one bullet per user-visible change of issues 11, 12 and 13, each naming its requirement and issue.
 - verify: foreach ($n in 11,12,13) { if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "GitHub issue $n" -Quiet)) { exit 1 } }
+- verified: 2026-12-17
 - commit: 3e841b188f6409dfc62e198e066c9b48d3064657
 - reqs: R-WRITE-5,R-SCOPE-1,R-CHECK-1
 - by: Reynan Henry Tandoyo
@@ -2795,6 +2801,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: add --verify and add --from print every warning todo check gives for each verify line plus 'try it now: todo verify <ID>', and todo help add names the shell.
 - verify: cargo test --all-features --test cmd_add_verify_warning --test cmd_add --test cmd_add_from
+- verified: 2026-12-17
 - commit: 99cdf35be6a467b6d37b0ab05b1dac12aefa2338
 - reqs: R-CHECK-1
 - by: Reynan Henry Tandoyo
@@ -2818,6 +2825,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   3. Commit, then finish as phase help worker says (phase land): the snapshot test runs in TEST.
 - accept: The overview snapshot holds the summary of unblock exactly as src/cli/unblock.rs defines it, and nothing else in the file changed.
 - verify: cargo test --all-features --test cli_basic
+- verified: 2026-12-17
 - commit: 91ac7fc7ddf33c00ded299cea5d4980b76295b9b
 - reqs: R-WRITE-5
 - by: Reynan Henry Tandoyo
@@ -2842,6 +2850,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --json --verify with a line that has warnings returns them in the warnings list of the JSON envelope; text output is unchanged.
 - verify: cargo test --all-features --test cmd_set_verify_warning
+- verified: 2026-12-17
 - commit: f45973f11ef65bed417d37812e465a295bbf9f57
 - reqs: R-CHECK-1
 - by: Reynan Henry Tandoyo
