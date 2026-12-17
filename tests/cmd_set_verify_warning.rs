@@ -75,6 +75,37 @@ fn set_verify_is_quiet_for_a_command_and_for_a_hand_check() {
 }
 
 #[test]
+fn set_verify_warns_about_a_missing_script_and_suggests_todo_verify() {
+    let tmp = TempDir::new().unwrap();
+    let (out, todo_file) = set_verify(&tmp, "node check from the last step");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(
+        stderr_text(&out)
+            .contains("T-001: verify: node runs the script check, which does not exist"),
+        "{}",
+        stderr_text(&out)
+    );
+    assert!(
+        stderr_text(&out).contains("try it now: todo verify T-001"),
+        "{}",
+        stderr_text(&out)
+    );
+    assert!(read_text(&todo_file).contains("- verify: node check from the last step"));
+}
+
+#[test]
+fn set_verify_does_not_suggest_todo_verify_for_a_clean_line() {
+    let tmp = TempDir::new().unwrap();
+    let (out, _) = set_verify(&tmp, "cargo --version");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(
+        !stderr_text(&out).contains("try it now"),
+        "{}",
+        stderr_text(&out)
+    );
+}
+
+#[test]
 fn check_warns_about_a_verify_line_that_is_free_text_without_failing() {
     let tmp = TempDir::new().unwrap();
     let (home, work, _) = setup_proj(&tmp, &body(Some("Please look at the screen with care")));

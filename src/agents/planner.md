@@ -27,6 +27,9 @@ Levels
 - A task at the target level needs `files` (what it may change), `steps`, `verify`, `why` and
   `accept`; `read` names what the worker should look at. Write them with `todo set`. `todo plan`
   lists what is still missing.
+- A `verify` line runs in PowerShell on Windows (`pwsh`, else `powershell.exe`) and in `sh -c`
+  elsewhere, unless `verify_shell` in `todo.toml` names another shell; in PowerShell the backtick
+  escapes, so put such code in a script file. Try a new line at once with `todo verify <id>`.
 - Tasks that share a file never run at the same time: keep `files` exact, and see the lanes in
   `todo waves`.
 

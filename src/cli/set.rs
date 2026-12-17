@@ -1,18 +1,21 @@
 //! `todo set` command: edit task fields and title in place (T-027; R-WRITE-8, R-CLAIM-3).
 
+use std::path::Path;
+
 use clap::Args as ClapArgs;
 
 use crate::atomic::read_file_with_snapshot;
 use crate::cli::{
-    CommandKind, CommandMeta, Context, resolve_opt_text_arg, resolve_text_arg, run_task_op,
+    CommandKind, CommandMeta, Context, edit_one_task, report_task_ok, resolve_opt_text_arg,
+    resolve_text_arg,
 };
 use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::commit_files::{resolve_commit, scope_of_commit};
-use crate::ops::scope::check_done_commit;
-use crate::ops::verify_lint::verify_line_unrunnable;
+use crate::ops::scope::{check_done_commit, raw_entries};
+use crate::ops::verify_lint::verify_line_warnings;
 use crate::ops::{
-    SetChange, TaskOp, file_label, parse_doc_for_write, resolve_task_in_doc,
+    OpsConfig, SetChange, TaskJson, TaskOp, file_label, parse_doc_for_write, resolve_task_in_doc,
 };
 use crate::output::Output;
 
@@ -108,7 +111,9 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub accept: Option<String>,
 
-    /// New `verify` field value: one command line that checks the task.
+    /// New `verify` field value: one command line that checks the task. It runs in PowerShell 7
+    /// (`pwsh`), else Windows PowerShell, on Windows and in `sh -c` elsewhere, unless `verify_shell`
+    /// in `todo.toml` names another shell; `todo verify <ID>` tries it at once.
     #[arg(long, value_name = "TEXT")]
     pub verify: Option<String>,
 
@@ -225,20 +230,49 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     }
     changes.extend(parsed_unsets.iter().map(|k| SetChange::Unset(k)));
 
-    run_task_op(
+    let cfg = ctx.load_config()?;
+    let res = edit_one_task(
         ctx,
         out,
         META.name,
         &args.task,
         &TaskOp::Set { changes: &changes },
+        &cfg,
+        None,
     )?;
-    // A verify line that is not a command is only a warning (R-CHECK-1).
-    if let Some(line) = resolved_verify.as_deref() {
-        for problem in verify_line_unrunnable(line) {
-            out.warn(format!("{}: verify: {problem}", args.task));
-        }
+    report_task_ok(out, META.name, &res);
+    if resolved_verify.is_some() {
+        warn_verify_line(out, &res.found.path, &cfg, &res.task);
     }
     Ok(())
+}
+
+/// Prints the warnings about the `verify` line of `task`, after `set` has written it (`R-CHECK-1`):
+/// the same list `check` prints (`verify_line_warnings`), then `try it now: todo verify <ID>` when
+/// there is one. A warning never changes the exit code, and the line stays written.
+pub(crate) fn warn_verify_line(out: &mut Output, todo_path: &Path, cfg: &OpsConfig, task: &TaskJson) {
+    let Some(line) = task.verify.as_deref() else {
+        return;
+    };
+    let base = todo_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    let files: Vec<&str> = task
+        .files
+        .as_deref()
+        .map(raw_entries)
+        .into_iter()
+        .flatten()
+        .collect();
+    let warnings = verify_line_warnings(line, base, &files, &cfg.verify_shell, &cfg.verify_refuse);
+    if warnings.is_empty() {
+        return;
+    }
+    for warning in &warnings {
+        out.warn(format!("{}: verify: {warning}", task.id));
+    }
+    out.warn(format!("try it now: todo verify {}", task.id));
 }
 
 /// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):
