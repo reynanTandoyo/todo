@@ -2608,13 +2608,15 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-16, claude-main): done — done --from-blocked closes a blocked task in one step
 
 ### T-309 · GitHub issues 11 to 13: postponed tasks free their files, unblock hands a task back, verify lines name their shell
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: A postponed task no longer reserves its files and the refusal says how to free them, unblock hands a task straight back to a named worker and says what it did, and a verify line that cannot work is caught when it is written, with the shell named in the help.
 - why: GitHub issues 11, 12 and 13, filed against todo 1.6.0
 - summary: Three gaps found by an orchestrator running several workers: a postponed task kept other tasks from starting, unblocking a task given back left the worker without it, and verify lines written as prose or with PowerShell-unsafe text failed only much later.
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, claude-main): done — issues 11 to 13 fixed: a postponed task frees its files, unblock hands a task back to a named worker, and verify lines are checked when they are written
 
 ### T-310 · The FILES_BUSY refusal says how to free the files of a blocked task (issue 11)
 - status: done
