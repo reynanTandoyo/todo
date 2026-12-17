@@ -519,11 +519,73 @@ fn files_busy_names_a_blocked_holder_with_its_owner() {
     assert_eq!(json["error"]["files_busy"][0], "T-001");
     let message = json["error"]["message"].as_str().unwrap();
     assert!(
-        message.contains("T-001 (blocked, owned by alice)"),
+        message.contains(
+            "T-001 (blocked, owned by alice; if nobody works on it, todo release T-001 --force frees its files)"
+        ),
         "{message}"
     );
     // A refusal writes nothing.
     assert_eq!(fs::read(&todo_file).unwrap(), before);
+}
+
+#[test]
+fn releasing_a_blocked_holder_frees_its_files() {
+    let tmp = TempDir::new().unwrap();
+    let claimed = fresh_claim();
+    let (home, work, todo_file) = setup_proj(
+        &tmp,
+        &body(&[
+            block(
+                1,
+                "Blocked shader",
+                "blocked",
+                "alice",
+                "P1",
+                Some(&claimed),
+                Some("src/a.rs"),
+            ),
+            block(2, "Shader", "open", "—", "P0", None, Some("src/a.rs")),
+        ]),
+    );
+    // While alice's blocked T-001 holds src/a.rs, bob cannot claim T-002.
+    let refused = run(&home, &work, &["--agent", "bob", "claim", "T-002"]);
+    assert_eq!(
+        refused.status.code(),
+        Some(1),
+        "stdout: {}",
+        stdout_text(&refused)
+    );
+
+    // Releasing T-001 keeps it blocked, removes its owner and frees its files.
+    let release = run(
+        &home,
+        &work,
+        &["--agent", "bob", "release", "T-001", "--force"],
+    );
+    assert!(
+        release.status.success(),
+        "stderr: {}",
+        stderr_text(&release)
+    );
+    let doc = Document::parse_bytes(&fs::read(&todo_file).unwrap()).unwrap();
+    let t1 = doc
+        .tasks
+        .iter()
+        .find(|t| t.title == "Blocked shader")
+        .unwrap();
+    assert_eq!(t1.status, Status::Blocked);
+    assert_eq!(t1.owner, None);
+
+    let claim = run(
+        &home,
+        &work,
+        &["--json", "--agent", "bob", "claim", "T-002"],
+    );
+    assert!(claim.status.success(), "stderr: {}", stderr_text(&claim));
+    let doc = Document::parse_bytes(&fs::read(&todo_file).unwrap()).unwrap();
+    let t2 = doc.tasks.iter().find(|t| t.title == "Shader").unwrap();
+    assert_eq!(t2.status, Status::Claimed);
+    assert_eq!(t2.owner.as_deref(), Some("bob"));
 }
 
 #[test]

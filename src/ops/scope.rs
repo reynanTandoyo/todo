@@ -421,7 +421,7 @@ pub fn files_busy_error(task_id: &str, busy: &[&Task], cfg: &OpsConfig) -> TodoE
     let in_the_way: Vec<String> = busy
         .iter()
         .zip(&ids)
-        .map(|(t, id)| format!("{id} ({})", holder_text(t)))
+        .map(|(t, id)| format!("{id} ({})", holder_text(t, id)))
         .collect();
     TodoError::new(
         ErrorCode::FilesBusy,
@@ -434,11 +434,14 @@ pub fn files_busy_error(task_id: &str, busy: &[&Task], cfg: &OpsConfig) -> TodoE
     .with_detail("files_busy", json!(ids))
 }
 
-/// How a holder is described in a refusal: its status and owner.
-fn holder_text(task: &Task) -> String {
+/// How a holder is described in a refusal: its status and owner. A blocked holder also names the
+/// command that frees its files (issue 11), since releasing it is what gives them back.
+fn holder_text(task: &Task, id: &str) -> String {
     let owner = task.owner.as_deref().unwrap_or("nobody");
     match task.status {
-        Status::Blocked => format!("blocked, owned by {owner}"),
+        Status::Blocked => format!(
+            "blocked, owned by {owner}; if nobody works on it, todo release {id} --force frees its files"
+        ),
         _ => format!("claimed by {owner}"),
     }
 }
