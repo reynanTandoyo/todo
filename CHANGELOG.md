@@ -4,6 +4,28 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `block <task> --note T --release` postpones a task and gives its claim back in the same write, so the
+  task holds no files while it waits (`R-WRITE-5`, GitHub issue 11).
+- `unblock <task> --owner <NAME>` hands a task back to a named worker in one write, and
+  `unblock <task> --open` frees it (`R-WRITE-5`, GitHub issue 12).
+- `check`, `add` and `set` report a `verify` line that gives an interpreter a script which is not
+  there, such as `node check.js` when `check.js` is missing, and a backtick in a `verify` line that
+  PowerShell runs (`R-CHECK-1`, GitHub issue 13).
+
+### Changed
+
+- The `FILES_BUSY` refusal names `todo release <ID> --force` for a blocked task in the way, because a
+  blocked task with an owner keeps its files (`R-SCOPE-1`, GitHub issue 11).
+- `unblock` says on a second line which status it chose and why. A plain `unblock` by another agent
+  keeps the worker's `session` when the owner does not change, and `--owner` writes the caller's
+  session only when the caller is the new owner (`R-WRITE-5`, GitHub issue 12).
+- `add` warns about a `verify` line as `set` does, and `add` and `set` both end with
+  `try it now: todo verify <ID>` (`R-CHECK-1`, GitHub issue 13).
+- The help of `add --verify` and `set --verify`, and the planner rules in `todo help planner`, name
+  the shell that runs a `verify` line (`R-CHECK-1`, GitHub issue 13).
+
 ## [1.7.0] - 2026-12-16
 
 ### Changed
