@@ -7,6 +7,7 @@ use std::path::Path;
 use clap::Args as ClapArgs;
 use serde::{Deserialize, Serialize};
 
+use crate::cli::set::warn_verify_line;
 use crate::cli::{CommandKind, CommandMeta, Context, resolve_opt_text_arg, resolve_text_arg};
 use crate::doc::{
     Document, EntryKind, LineEdit, Status, TaskChangeIntent, TaskId, sanitize_trimmed_value,
@@ -107,7 +108,9 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub accept: Option<String>,
 
-    /// `verify` field value: one command line that checks the task.
+    /// `verify` field value: one command line that checks the task. It runs in PowerShell 7
+    /// (`pwsh`), else Windows PowerShell, on Windows and in `sh -c` elsewhere, unless `verify_shell`
+    /// in `todo.toml` names another shell; `todo verify <ID>` tries it at once.
     #[arg(long, value_name = "TEXT")]
     pub verify: Option<String>,
 
@@ -312,6 +315,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         },
     )?;
 
+    // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
+    if verify_val.is_some() {
+        warn_verify_line(out, &res.found.path, &cfg, &res.value.1);
+    }
     if out.is_json() {
         out.emit_json_ok(META.name, &res.value.1);
     } else {
@@ -728,6 +735,11 @@ fn run_batch_from(
 ) -> Result<()> {
     let raw = read_batch_input(from_src)?;
     let res = add_batch_text(&raw, default_section_flag, ctx, out)?;
+    let (found, cfg) = ctx.load_config_with_found()?;
+    // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
+    for task in &res.added {
+        warn_verify_line(out, &found.path, &cfg, task);
+    }
     if out.is_json() {
         out.emit_json_ok(
             META.name,
