@@ -4,6 +4,10 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-17
+
+GitHub issues 11 to 13. The file format stays version 3.
+
 ### Added
 
 - `block <task> --note T --release` postpones a task and gives its claim back in the same write, so the
@@ -22,7 +26,7 @@ All notable changes to `todo` are documented in this file.
   keeps the worker's `session` when the owner does not change, and `--owner` writes the caller's
   session only when the caller is the new owner (`R-WRITE-5`, GitHub issue 12).
 - `add` warns about a `verify` line as `set` does, and `add` and `set` both end with
-  `try it now: todo verify <ID>` (`R-CHECK-1`, GitHub issue 13).
+  `try it now: todo verify <ID>`; with `--json` the warnings are in the envelope's `warnings` (`R-CHECK-1`, GitHub issue 13).
 - The help of `add --verify` and `set --verify`, and the planner rules in `todo help planner`, name
   the shell that runs a `verify` line (`R-CHECK-1`, GitHub issue 13).
 
