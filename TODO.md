@@ -2617,8 +2617,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-17, claude-main): added
 
 ### T-310 · The FILES_BUSY refusal says how to free the files of a blocked task (issue 11)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-310-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 11: a task blocked on purpose kept other tasks from being claimed, and the refusal did not say that releasing it frees its files
@@ -2635,12 +2635,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Claiming a task whose files a blocked task holds is refused with a message that names todo release <ID> --force, and after that release the claim succeeds without --force.
 - verify: cargo test --all-features --test cmd_scope
+- commit: feb6135074622df40d5f4be5de4934fb5eface18
 - reqs: R-SCOPE-1,R-CLAIM-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-310-claude): verify deferred
+- note (2026-12-17, phase-T-310-claude): done — FILES_BUSY refusal names todo release <id> --force for a blocked holder; help text of claim updated; test releasing_a_blocked_holder_frees_its_files added; cargo fmt and clippy -D warnings pass; tests and verify run later in TEST
 
 ### T-311 · block --release postpones a task without holding its files (issue 11)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-311-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 11: a postponed task kept its owner and so reserved its files; every later task with one of those files needed --force
@@ -2658,12 +2662,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo block <ID> --release --note ... leaves the task blocked with no owner, no claimed and no session line, and another task with the same files can then be claimed without --force.
 - verify: cargo test --all-features --test cmd_block_release --test cmd_block_drop
+- commit: 310099831546cf13efb83670e955ab9ce7cf233e
 - reqs: R-WRITE-5,R-SCOPE-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-311-claude): verify deferred
+- note (2026-12-17, phase-T-311-claude): done — block --release gives the claim back in the same write; four tests in tests/cmd_block_release.rs; fmt and clippy pass
 
 ### T-312 · unblock --owner hands a task back to a worker, --open frees it, and unblock says what it did (issue 12)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-312-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 12: after a failed check gave a task back, unblock left it open with no owner, so the worker that was still running had to be told to claim it again
@@ -2684,12 +2692,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: unblock --owner <NAME> makes a given-back task claimed by NAME in one command; --open makes a task open without owner; the text output names the status and why; an orchestrator that unblocks a worker's task no longer writes its own session onto it.
 - verify: cargo test --all-features --test cmd_unblock_owner --test cmd_block_drop --test cmd_session --test cmd_stuck
+- commit: 6875e4701c575c37e5590fc6651e2c6f6919647c
 - reqs: R-WRITE-5,R-CLAIM-7
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-312-claude): verify deferred
+- note (2026-12-17, phase-T-312-claude): done — unblock --owner and --open with a status line; session follows the owner; eight tests in tests/cmd_unblock_owner.rs; fmt and clippy pass; tests not run in CODE. tests/snapshots/cli_basic__cli_overview_json.snap line 261 still has the old unblock summary and needs the new one
 
 ### T-313 · check reports a missing interpreter script and a backtick in a PowerShell verify line (issue 13)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-313-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 13: 'node check from the last step' passed every check and failed only in the deferred wave, and a line with JavaScript backticks broke because PowerShell runs it
@@ -2709,12 +2721,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo check warns about 'node check from the last step' (the script check does not exist) and about a backtick in a line that runs in PowerShell; verify_line_warnings returns every verify warning in one list.
 - verify: cargo test --all-features --lib --test cmd_check
+- commit: 168561e16f726f05499e1ab7eaa1721268f2143d
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-313-claude): verify deferred
+- note (2026-12-17, phase-T-313-claude): done — check warns about a missing interpreter script and a backtick in a PowerShell verify line; warnings come from verify_line_warnings; tests written, run in TEST
 
 ### T-314 · set prints every verify warning and suggests todo verify; the help and planner rules name the shell (issue 13)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-314-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 13: add accepted prose verify lines without a word, and neither the --verify help nor the rules said that PowerShell runs the line
@@ -2731,17 +2747,21 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --verify prints every warning todo check gives for the line plus 'try it now: todo verify <ID>', and todo help set and todo help planner name the shell.
 - verify: cargo test --all-features --test cmd_set_verify_warning --test cmd_help_roles
+- commit: 7f1927122d6b66b1c8eb158deb9c42207eeecf01
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-314-claude): verify deferred
+- note (2026-12-17, phase-T-314-claude): done — set prints every verify warning through verify_line_warnings and then try it now: todo verify <ID>; the --verify help and planner rules name the shell; two tests added, run in TEST
 
 ### T-315 · Changelog for GitHub issues 11 to 13
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-315-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: The next release notes must say what changed for issues 11 to 13
 - summary: The changelog lists what the fixes for the three issues changed, for the next release.
-- depends: T-310,T-311,T-312,T-313,T-314,T-316
+- depends: T-310,T-311,T-312,T-313,T-314,T-316,T-317,T-318
 - files: CHANGELOG.md
 - read: CHANGELOG.md,docs/requirements.md
 - steps:
@@ -2750,12 +2770,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   3. Change nothing else in the repository.
 - accept: CHANGELOG.md under Unreleased has one bullet per user-visible change of issues 11, 12 and 13, each naming its requirement and issue.
 - verify: foreach ($n in 11,12,13) { if (-not (Select-String -Path CHANGELOG.md -SimpleMatch "GitHub issue $n" -Quiet)) { exit 1 } }
+- commit: 3e841b188f6409dfc62e198e066c9b48d3064657
 - reqs: R-WRITE-5,R-SCOPE-1,R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-315-claude): verify deferred
+- note (2026-12-17, phase-T-315-claude): done — CHANGELOG.md: Unreleased has Added and Changed entries for GitHub issues 11, 12 and 13, each with its requirement ID; only CHANGELOG.md changed
 
 ### T-316 · add prints every verify warning and suggests todo verify; its help names the shell (issue 13)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-316-claude
 - priority: P1 · difficulty: 1
 - milestone: T-309
 - why: GitHub issue 13: add accepted prose verify lines without a word, and its --verify help did not say that PowerShell runs the line
@@ -2771,8 +2795,59 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: add --verify and add --from print every warning todo check gives for each verify line plus 'try it now: todo verify <ID>', and todo help add names the shell.
 - verify: cargo test --all-features --test cmd_add_verify_warning --test cmd_add --test cmd_add_from
+- commit: 99cdf35be6a467b6d37b0ab05b1dac12aefa2338
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-316-claude): verify deferred
+- note (2026-12-17, phase-T-316-claude): done — add prints every verify warning through warn_verify_line and then try it now: todo verify <ID>, before the result so a --json envelope carries them; the --verify help names the shell; four tests in tests/cmd_add_verify_warning.rs, run in TEST
+
+### T-317 · The CLI overview snapshot has the new unblock summary (issue 12)
+- status: done
+- owner: phase-T-317-claude
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: T-312 changed the summary of unblock; the snapshot of todo's command overview still holds the old one, so cargo test fails there
+- summary: A saved copy of the command overview used by the tests is brought up to date with the new description of unblock.
+- depends: T-312
+- files: tests/snapshots/cli_basic__cli_overview_json.snap
+- read: tests/snapshots/cli_basic__cli_overview_json.snap,src/cli/unblock.rs
+- steps:
+  1. In tests/snapshots/cli_basic__cli_overview_json.snap, line 261, replace `"summary": "Unblock a blocked task back to claimed or open"` by `"summary": "Unblock a blocked task back to claimed or open, or hand it to a named agent"`, the exact META.summary in src/cli/unblock.rs. Keep every other byte of the file, including its line endings.
+  2. Check with `git diff` that only that one line changed, and compare the text with META.summary in src/cli/unblock.rs character by character.
+  3. Commit, then finish as phase help worker says (phase land): the snapshot test runs in TEST.
+- accept: The overview snapshot holds the summary of unblock exactly as src/cli/unblock.rs defines it, and nothing else in the file changed.
+- verify: cargo test --all-features --test cli_basic
+- commit: 91ac7fc7ddf33c00ded299cea5d4980b76295b9b
+- reqs: R-WRITE-5
+- by: Reynan Henry Tandoyo
+- note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-317-claude): verify deferred
+- note (2026-12-17, phase-T-317-claude): done — Snapshot line 261 now carries the META.summary of unblock (one line changed, byte-identical to src/cli/unblock.rs); cargo test cli_basic runs in TEST.
+
+### T-318 · set --json carries its verify warnings in the JSON (issue 13)
+- status: done
+- owner: phase-T-318-claude
+- priority: P1 · difficulty: 1
+- milestone: T-309
+- why: Found while landing T-316: set prints its JSON result before it adds the verify warnings, so set --json drops them; agents read the JSON
+- summary: When an agent sets a verify line and asks for JSON, the warnings about that line now appear in the JSON answer instead of being lost.
+- depends: T-314,T-316
+- files: src/cli/set.rs,tests/cmd_set_verify_warning.rs
+- read: src/cli/set.rs,src/cli/add.rs,src/output.rs,tests/cmd_set_verify_warning.rs
+- steps:
+  1. In src/cli/set.rs `run`, move the call `warn_verify_line(out, &res.found.path, &cfg, &res.task)` (with its `if resolved_verify.is_some()`) before `report_task_ok(out, META.name, &res);`. In --json mode Output::warn only collects warnings, and emit_json_ok writes them into the envelope, so a warning added after the result is printed is lost; in text mode the order of the lines on stdout and stderr does not change what is shown.
+  2. Do the same as src/cli/add.rs does after T-316 (it warns before it prints the result); read it to compare.
+  3. In tests/cmd_set_verify_warning.rs add a test: `--json set T-001 --verify "node check from the last step"` exits 0, and the JSON on stdout has `warnings` holding `T-001: verify: node runs the script check, which does not exist` and `try it now: todo verify T-001`.
+  4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: set --json --verify with a line that has warnings returns them in the warnings list of the JSON envelope; text output is unchanged.
+- verify: cargo test --all-features --test cmd_set_verify_warning
+- commit: f45973f11ef65bed417d37812e465a295bbf9f57
+- reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
+- note (2026-12-17, claude-main): added
+- note (2026-12-17, phase-T-318-claude): verify deferred
+- note (2026-12-17, phase-T-318-claude): done — set warns about the verify line before it prints the result, so set --json carries the warnings in its envelope (the same order as add); a test in tests/cmd_set_verify_warning.rs checks the JSON; cargo fmt and clippy pass, the test runs in TEST
 
 ## Questions
 
