@@ -8,6 +8,26 @@ use std::path::Path;
 /// File extensions of a test file that a `verify` line may name.
 const TEST_EXTENSIONS: &[&str] = &["py", "dart", "js", "ts", "rs"];
 
+/// Programs that run a script named on their command line (`node check.js`, `python tools/run.py`).
+const INTERPRETERS: &[&str] = &["node", "python", "python3", "py", "ruby", "perl", "php"];
+
+/// Interpreter flags that run code or a module instead of a script (`node -e`, `python -m`): a
+/// line with one of them names no script.
+const CODE_FLAGS: &[&str] = &[
+    "-e",
+    "-c",
+    "-m",
+    "-p",
+    "-r",
+    "--eval",
+    "--print",
+    "--require",
+];
+
+/// Interpreter flags whose value is the next word (`python -X dev tools/run.py`): the value is not
+/// the script.
+const VALUE_FLAGS: &[&str] = &["-X", "-W", "--import", "--loader"];
+
 /// The reasons a `verify` line cannot work, each in one sentence.
 ///
 /// `base` is the folder where the line runs (the folder of `TODO.md`). `files` is the task's
@@ -34,6 +54,11 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
         }
         let work = base.join(&prefix);
         let name = program_name(program);
+        if INTERPRETERS.contains(&name.as_str())
+            && let Some(script) = interpreter_script(tokens.get(1..).unwrap_or_default())
+        {
+            check_script(&name, script, &prefix, base, files, &mut problems);
+        }
         if matches!(name.as_str(), "flutter" | "dart")
             && !work.join("pubspec.yaml").is_file()
             && !covered(&join_relative(&prefix, "pubspec.yaml"), files)
@@ -265,6 +290,106 @@ pub fn long_verify_pattern<'a>(line: &str, patterns: &'a [String]) -> Option<&'a
         .find(|pattern| !pattern.is_empty() && lower.contains(&pattern.to_lowercase()))
 }
 
+/// Whether the shell that runs a `verify` line is PowerShell (`pwsh` or `powershell`). An empty
+/// `verify_shell` means the built-in choice, which is PowerShell on Windows. The shell that runs a
+/// verify line is chosen as in src/ops/verify.rs `spawn_shell` (R-CFG-2).
+#[must_use]
+pub fn runs_in_powershell(verify_shell: &[String]) -> bool {
+    match verify_shell.first() {
+        None => cfg!(windows),
+        Some(program) => matches!(program_name(program).as_str(), "pwsh" | "powershell"),
+    }
+}
+
+/// The reason a backtick in a `verify` line cannot work, when the line runs in PowerShell (where the
+/// backtick is an escape character, so JavaScript or other code with backticks breaks). A hand
+/// check and a line without a backtick are left alone.
+#[must_use]
+pub fn powershell_backtick(line: &str, powershell: bool) -> Option<String> {
+    if !powershell || crate::ops::verify::is_manual(line) || !line.contains('`') {
+        return None;
+    }
+    Some("the line runs in PowerShell, where the backtick escapes the next character; put code that needs backticks into a script file".to_string())
+}
+
+/// Every warning `todo check` gives for one `verify` line (`R-CHECK-1`), in this order: the
+/// problems of the folder and the files, a line that is not a command, a backtick in a PowerShell
+/// line and a long build (`verify_refuse`). `base`, `files` and the shell settings are as for
+/// `verify_line_problems`. `check`, `add` and `set` print the same list.
+#[must_use]
+pub fn verify_line_warnings(
+    line: &str,
+    base: &Path,
+    files: &[&str],
+    verify_shell: &[String],
+    verify_refuse: &[String],
+) -> Vec<String> {
+    let long = long_verify_pattern(line, verify_refuse).map(|pattern| {
+        format!(
+            "it matches the long-build pattern \"{pattern}\" (verify_refuse); done will refuse it"
+        )
+    });
+    verify_line_problems(line, base, files)
+        .into_iter()
+        .chain(verify_line_unrunnable(line))
+        .chain(powershell_backtick(line, runs_in_powershell(verify_shell)))
+        .chain(long)
+        .collect()
+}
+
+/// The script an interpreter runs: the first word of `args` that is not a flag. A flag that runs
+/// code or a module (`CODE_FLAGS`, `--eval=`) means there is no script; a flag from `VALUE_FLAGS`
+/// skips the word after it; any other flag is skipped.
+fn interpreter_script(args: &[String]) -> Option<&str> {
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if CODE_FLAGS.contains(&arg.as_str())
+            || ["--eval=", "--print=", "--require="]
+                .iter()
+                .any(|prefix| arg.starts_with(*prefix))
+        {
+            return None;
+        }
+        if VALUE_FLAGS.contains(&arg.as_str()) {
+            args.next();
+        } else if !arg.starts_with('-') {
+            return Some(arg.as_str());
+        }
+    }
+    None
+}
+
+/// Adds a problem when the `script` an interpreter named `name` runs is not there (`R-CHECK-1`).
+/// A script whose name holds a shell expansion is not checked, and a test file is left to
+/// `check_file`. For `node`, a name without extension is found with `.js`, `.mjs`, `.cjs` or `.ts`.
+fn check_script(
+    name: &str,
+    script: &str,
+    prefix: &str,
+    base: &Path,
+    files: &[&str],
+    problems: &mut Vec<String>,
+) {
+    if script.contains(['$', '*', '{', '`', '%']) || is_test_file(script) {
+        return;
+    }
+    let relative = join_relative(prefix, script);
+    let path = base.join(&relative);
+    if path.is_file() || path.is_dir() || covered(&relative, files) {
+        return;
+    }
+    if name == "node"
+        && [".js", ".mjs", ".cjs", ".ts"]
+            .iter()
+            .any(|ext| base.join(format!("{relative}{ext}")).is_file())
+    {
+        return;
+    }
+    problems.push(format!(
+        "{name} runs the script {relative}, which does not exist"
+    ));
+}
+
 /// Adds a problem when `path` (relative to the folder the command runs in) is not a file and the
 /// task's `files` do not name it.
 fn check_file(
@@ -490,5 +615,78 @@ mod tests {
         ] {
             assert!(verify_line_unrunnable(line).is_empty(), "{line}");
         }
+    }
+
+    #[test]
+    fn a_node_script_that_is_not_there_is_reported() {
+        let tmp = project();
+        let found = verify_line_problems("node check from the last step", tmp.path(), &[]);
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains("node runs the script check, which does not exist"),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_node_script_found_with_a_js_ending_is_fine() {
+        let tmp = project();
+        fs::write(tmp.path().join("check.js"), "").unwrap();
+        let found = verify_line_problems("node check from the last step", tmp.path(), &[]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_line_with_a_code_or_module_flag_names_no_script() {
+        let tmp = project();
+        for line in ["python -m pytest", "node -e \"1\"", "node --test"] {
+            let found = verify_line_problems(line, tmp.path(), &[]);
+            assert!(found.is_empty(), "{line}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn a_value_flag_is_skipped_with_its_value() {
+        let tmp = project();
+        fs::create_dir_all(tmp.path().join("tools")).unwrap();
+        fs::write(tmp.path().join("tools/run.py"), "").unwrap();
+        let found = verify_line_problems("python -X dev tools/run.py", tmp.path(), &[]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_script_the_task_creates_is_fine() {
+        let tmp = project();
+        let found = verify_line_problems("python tools/gen.py", tmp.path(), &["tools/gen.py"]);
+        assert!(found.is_empty(), "{found:?}");
+    }
+
+    #[test]
+    fn a_missing_test_script_is_reported_as_a_test_file() {
+        let tmp = project();
+        let found = verify_line_problems("node test/a.test.js", tmp.path(), &[]);
+        assert_eq!(found, vec!["the test file test/a.test.js does not exist"]);
+    }
+
+    #[test]
+    fn a_backtick_is_reported_only_where_powershell_runs_the_line() {
+        assert!(powershell_backtick("node -e `x`", true).is_some());
+        assert!(powershell_backtick("node -e `x`", false).is_none());
+        assert!(powershell_backtick("manual: check `x`", true).is_none());
+        assert!(powershell_backtick("node -e 'x'", true).is_none());
+    }
+
+    #[test]
+    fn the_shell_that_runs_a_line_is_recognised() {
+        let shell = |words: &[&str]| {
+            words
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<String>>()
+        };
+        assert_eq!(runs_in_powershell(&[]), cfg!(windows));
+        assert!(runs_in_powershell(&shell(&["pwsh", "-Command"])));
+        assert!(runs_in_powershell(&shell(&["C:/Tools/PowerShell.exe"])));
+        assert!(!runs_in_powershell(&shell(&["bash", "-c"])));
     }
 }

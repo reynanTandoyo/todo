@@ -23,9 +23,7 @@ use crate::lock::current_time;
 use crate::ops::identity::{mailmap_proper_names, repo_root};
 use crate::ops::scope::{outside_folder_reason, raw_entries};
 use crate::ops::verify::awaits_verified;
-use crate::ops::verify_lint::{
-    long_verify_pattern, verify_line_problems, verify_line_unrunnable,
-};
+use crate::ops::verify_lint::verify_line_warnings;
 use crate::ops::waves::detail_gaps;
 use crate::ops::{
     DocWritePlan, OpsConfig, edit_doc_and_write, file_label, read_optional_archive,
@@ -402,9 +400,10 @@ fn warn_files_entries(doc: &Document, label: &str, out: &mut Output) {
     }
 }
 
-/// Warns about each unfinished task whose `verify` line runs in the wrong folder or names a file
-/// that is not there (`R-CHECK-1`). A file in the task's `files` is allowed, since the task
-/// creates it. Never changes the exit code.
+/// Warns about each unfinished task whose `verify` line cannot work: it runs in the wrong folder,
+/// names a file or script that is not there, or has a backtick that PowerShell would eat
+/// (`R-CHECK-1`). A file in the task's `files` is allowed, since the task creates it. The list of
+/// warnings is `verify_line_warnings`. Never changes the exit code.
 fn warn_verify_lines(
     doc: &Document,
     todo_path: &Path,
@@ -423,13 +422,13 @@ fn warn_verify_lines(
             continue;
         };
         let files: Vec<&str> = task.files.as_deref().map(raw_entries).into_iter().flatten().collect();
-        let long = long_verify_pattern(line, &cfg.verify_refuse).map(|pattern| {
-            format!("it matches the long-build pattern \"{pattern}\" (verify_refuse); done will refuse it")
-        });
-        let problems = verify_line_problems(line, base, &files)
-            .into_iter()
-            .chain(verify_line_unrunnable(line))
-            .chain(long);
+        let problems = verify_line_warnings(
+            line,
+            base,
+            &files,
+            &cfg.verify_shell,
+            &cfg.verify_refuse,
+        );
         for problem in problems {
             out.warn(format!(
                 "{label}:{}: {}: verify: {problem}",

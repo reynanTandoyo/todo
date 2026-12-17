@@ -328,3 +328,34 @@ fn check_warns_about_verify_lines_that_cannot_work_without_failing() {
     assert!(!err.contains("T-003: verify"), "{err}");
     assert!(!err.contains("T-004: verify"), "{err}");
 }
+
+#[test]
+fn check_warns_about_a_node_script_that_is_not_there_without_failing() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::write(
+        dir.path().join("TODO.md"),
+        "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 1 -->
+# Interpreter script
+
+## Tasks
+
+### T-001 · Runs a node script that is not there
+- status: open
+- owner: —
+- priority: P1
+- verify: node check from the last step
+",
+    )
+    .expect("write TODO.md");
+
+    let out = run_in(dir.path(), &["check"]);
+    let err = stderr_text(&out);
+    // A warning does not change the exit code: the file is otherwise clean, so it exits 0.
+    assert_eq!(out.status.code(), Some(0), "stderr: {err}");
+    assert!(
+        err.contains("verify: node runs the script check, which does not exist"),
+        "{err}"
+    );
+}
