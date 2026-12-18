@@ -32,12 +32,17 @@ Levels
   escapes, so put such code in a script file. Try a new line at once with `todo verify <id>`.
 - Tasks that share a file never run at the same time: keep `files` exact, and see the lanes in
   `todo waves`.
+- Files that many tasks change by one line, such as a registration file or a message catalog, go in
+  `shared_files` in `todo.toml`; they then keep no task waiting. A worker may widen its own `files`
+  with `todo set <id> --add-files`.
 
 Waves and chains
 - Read `todo waves` before you release workers. Break a long chain by splitting a task, or by removing
   a dependency that is not needed.
 - In wave mode (`verify_when = "wave"`), run `todo verify --wave` when every worker of a wave has
   finished, before the next wave starts. Otherwise run the full test suite when a wave is finished.
+  Tasks with the same `verify` line run it once; `verify_jobs` in `todo.toml` runs several lines at
+  once.
 - Take back tasks given back with `todo stuck`: `todo unblock <id>` makes one open again, and
   `todo split <id>` breaks it up.
 
