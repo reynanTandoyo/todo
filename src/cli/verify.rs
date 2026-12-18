@@ -21,10 +21,11 @@ pub const META: CommandMeta = CommandMeta {
     name: "verify",
     summary: "Run a task's verify command, or the checks of a finished wave",
     kind: CommandKind::Write,
-    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, running each distinct command once for all the tasks that have it (R-VERIFY-9) and printing how long each run took, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last lines of the output as the problem. `verify --retry-given-back` runs the current `verify` command of every task that a failed check gave back and that is still blocked (`list --given-back` shows them); a pass makes the task done again with the commit it already has, owned by the calling agent and with a `verified` line, so no `--commit` and no `--force` is needed; a failure changes nothing. Both forms print the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. `--only <IDS>` (comma-separated, or repeated) limits `--wave` and `--retry-given-back` to those tasks: nothing else is run, reopened or given back, and only a claim on a listed task refuses the run. `--dry-run` lists what would run and changes nothing. `verify --mark-verified --before <ID> --note <TEXT>` (or `--only <IDS>`) writes the `verified` line and a note on the done tasks that have a `verify` command and no `verified` line, without running anything; for tasks finished before waves were used. Without `--only`, `--wave` refuses to start while any task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
+    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, running each distinct command once for all the tasks that have it (R-VERIFY-9) and printing how long each run took, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last lines of the output as the problem. `--jobs <N>`, or `verify_jobs` in todo.toml (default 1), runs at most N distinct commands at once and writes each result as its run ends; commands that share a build folder, such as two cargo test runs, wait for each other there. `verify --retry-given-back` runs the current `verify` command of every task that a failed check gave back and that is still blocked (`list --given-back` shows them); a pass makes the task done again with the commit it already has, owned by the calling agent and with a `verified` line, so no `--commit` and no `--force` is needed; a failure changes nothing. Both forms print the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. `--only <IDS>` (comma-separated, or repeated) limits `--wave` and `--retry-given-back` to those tasks: nothing else is run, reopened or given back, and only a claim on a listed task refuses the run. `--dry-run` lists what would run and changes nothing. `verify --mark-verified --before <ID> --note <TEXT>` (or `--only <IDS>`) writes the `verified` line and a note on the done tasks that have a `verify` command and no `verified` line, without running anything; for tasks finished before waves were used. Without `--only`, `--wave` refuses to start while any task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
     examples: &[
         "todo verify T-012 --agent planner",
         "todo verify --wave --agent planner",
+        "todo verify --wave --jobs 4 --agent planner",
         "todo verify --retry-given-back --agent planner",
         "todo verify --wave --only T-1034,T-1035 --agent planner",
         "todo verify --wave --only T-1034 --dry-run",
@@ -38,7 +39,7 @@ pub struct Args {
     /// Task ID whose `verify` command runs (e.g. `T-012`, `t12`, or `12`); TODO.md is not changed.
     #[arg(
         value_name = "TASK",
-        conflicts_with_all = ["wave", "retry_given_back", "mark_verified", "only"],
+        conflicts_with_all = ["wave", "retry_given_back", "mark_verified", "only", "jobs"],
         required_unless_present_any = ["wave", "retry_given_back", "mark_verified"]
     )]
     pub task: Option<String>,
@@ -51,6 +52,16 @@ pub struct Args {
     /// blocked, and make each one that passes done again with its recorded commit.
     #[arg(long, conflicts_with = "mark_verified")]
     pub retry_given_back: bool,
+
+    /// Run at most N distinct verify commands at once (with --wave or --retry-given-back); overrides
+    /// verify_jobs in todo.toml (default 1).
+    #[arg(
+        long,
+        value_name = "N",
+        value_parser = clap::value_parser!(u64).range(1..),
+        conflicts_with = "mark_verified"
+    )]
+    pub jobs: Option<u64>,
 
     /// Limit `--wave`, `--retry-given-back` or `--mark-verified` to these tasks (comma-separated, or
     /// repeat the flag). Other tasks are never run, reopened or given back.
@@ -132,7 +143,15 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     }
     match args.task {
         Some(task) => check_one(out, &found, &cfg, &task),
-        None => check_wave(ctx, out, &found, &cfg, args.retry_given_back, &args.only),
+        None => check_wave(
+            ctx,
+            out,
+            &found,
+            &cfg,
+            args.retry_given_back,
+            &args.only,
+            args.jobs,
+        ),
     }
 }
 
@@ -190,6 +209,7 @@ fn check_wave(
     cfg: &OpsConfig,
     retry: bool,
     only: &[String],
+    jobs: Option<u64>,
 ) -> Result<()> {
     crate::cli::emit_find_notices(found, out);
     let quiet = without_notices(found);
@@ -259,24 +279,49 @@ fn check_wave(
     let cwd = std::env::current_dir().unwrap_or_default();
     let folder = verify_folder(found, &cwd);
     let groups = group_by_command(&pending);
+    let jobs = usize::try_from(jobs.unwrap_or(cfg.verify_jobs).max(1)).unwrap_or(usize::MAX);
     let mut passed: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Failure)> = Vec::new();
     let mut runs: Vec<RunJson> = Vec::new();
-    for group in &groups {
-        let (outcome, seconds) = run_group(found, cfg, &folder, group)?;
-        record_group(
-            ctx,
-            out,
-            found,
-            cfg,
-            &quiet,
-            retry,
-            group,
-            outcome,
-            seconds,
-            &mut passed,
-            &mut failed,
-            &mut runs,
+    if jobs == 1 || groups.len() <= 1 {
+        for group in &groups {
+            let (outcome, seconds) = run_group(found, cfg, &folder, group)?;
+            record_group(
+                ctx,
+                out,
+                found,
+                cfg,
+                &quiet,
+                retry,
+                group,
+                outcome,
+                seconds,
+                &mut passed,
+                &mut failed,
+                &mut runs,
+            )?;
+        }
+    } else {
+        run_at_once(
+            &groups,
+            jobs,
+            |group| run_group(found, cfg, &folder, group),
+            |index, (outcome, seconds)| {
+                record_group(
+                    ctx,
+                    out,
+                    found,
+                    cfg,
+                    &quiet,
+                    retry,
+                    &groups[index],
+                    outcome,
+                    seconds,
+                    &mut passed,
+                    &mut failed,
+                    &mut runs,
+                )
+            },
         )?;
     }
     // The summary lists stay in file order, whatever order the runs ended in (R-VERIFY-9).
@@ -397,6 +442,49 @@ fn run_group(
         })?;
     }
     Ok((outcome, seconds))
+}
+
+/// Runs the groups with at most `jobs` of them at once, and passes each result to `record` as its run
+/// ends, with the index of its group (R-VERIFY-9). `record` runs on the calling thread, so the writes
+/// to TODO.md never overlap. The first error stops the loop; the runs still going finish before this
+/// returns, because the scope waits for them.
+fn run_at_once<R, G>(groups: &[Group], jobs: usize, run: R, mut record: G) -> Result<()>
+where
+    R: Fn(&Group) -> Result<(CheckOutcome, f64)> + Sync,
+    G: FnMut(usize, (CheckOutcome, f64)) -> Result<()>,
+{
+    let (tx, rx) = std::sync::mpsc::channel::<(usize, Result<(CheckOutcome, f64)>)>();
+    // Kept only while groups are still to start: once the last thread holds the sender, a thread
+    // that panics closes the channel, and `recv` returns an error instead of waiting forever.
+    let mut sender = Some(tx);
+    std::thread::scope(|scope| -> Result<()> {
+        let run = &run;
+        let mut next = 0;
+        let mut running = 0;
+        while next < groups.len() || running > 0 {
+            while running < jobs && next < groups.len() {
+                let index = next;
+                let tx = sender.clone();
+                scope.spawn(move || {
+                    let result = run(&groups[index]);
+                    if let Some(tx) = tx {
+                        let _ = tx.send((index, result));
+                    }
+                });
+                next += 1;
+                running += 1;
+            }
+            if next == groups.len() {
+                sender = None;
+            }
+            let (index, result) = rx.recv().map_err(|_| {
+                TodoError::new(ErrorCode::VerifyNotRun, "a verify run ended without a result")
+            })?;
+            running -= 1;
+            record(index, result?)?;
+        }
+        Ok(())
+    })
 }
 
 /// Records the outcome of one group's run for every task of the group, as the one-task loop did
