@@ -2870,8 +2870,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, claude-main): added
 
 ### T-320 · An entry in files without a trailing slash covers what lies below it, in every comparison (issue 14)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-320-claude
 - priority: P1 · difficulty: 1
 - milestone: T-319
 - why: GitHub issue 14: done --commit refused a commit under crates/example/src/host because the entry was written without the trailing slash
@@ -2891,12 +2891,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done --commit accepts a commit that changed a file below an entry written without the trailing slash; such an entry overlaps the files, folders and patterns below it, and overlap_lanes still agrees with the pairwise rule.
 - verify: cargo test --all-features --test ops_scope --test cmd_done_scope
+- commit: 4c7570433db4b4378fc6b7eab3db2388e03a2575
 - reqs: R-SCOPE-1,R-SCOPE-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-320-claude): verify deferred
+- note (2026-12-18, phase-T-320-claude): done — Entries in files without a trailing slash cover what lies below them in overlap, done --commit (path_in_scope) and waves (overlap_lanes); tests added and two old assertions flipped to the rule; fmt and clippy pass, tests run in TEST
 
 ### T-321 · add and set warn about a files entry that names a folder without the trailing slash (issue 14)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-321-claude
 - priority: P1 · difficulty: 1
 - milestone: T-319
 - why: GitHub issue 14: the workers had no hint that their entry was read as a single file
@@ -2917,12 +2921,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --files and add --files warn, before the result, about each entry that names an existing folder without the trailing slash, keep the entry as written and exit 0; add --json carries the warning in warnings.
 - verify: cargo test --all-features --test cmd_files_folder_warning
+- commit: 73737026317f718186c7a93f589f200889da853e
 - reqs: R-SCOPE-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-321-claude): verify deferred
+- note (2026-12-18, phase-T-321-claude): done — add and set warn about a files entry that names an existing folder without the trailing slash; the warning is printed by add (single and --from), set, and in --json envelopes; tests in tests/cmd_files_folder_warning.rs; tests run in TEST
 
 ### T-322 · check warns about a files entry that names a folder without the trailing slash (issue 14)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-322-claude
 - priority: P1 · difficulty: 1
 - milestone: T-319
 - why: GitHub issue 14: entries already in TODO.md should be caught too, not only those written from now on
@@ -2938,8 +2946,12 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo check warns about each files entry of an unfinished task that names an existing folder without the trailing slash, and its exit code stays 0.
 - verify: cargo test --all-features --test cmd_check
+- commit: aa987e96fdc6891367248238d89108c916b0b6ed
 - reqs: R-SCOPE-1,R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-322-claude): verify deferred
+- note (2026-12-18, phase-T-322-claude): done — check warns about a files entry that names an existing folder without the trailing slash, for unfinished tasks; tests added in tests/cmd_check.rs; run in TEST
 
 ## Questions
 
