@@ -378,6 +378,7 @@ or with `--json` the task as it is after the change.
   `verify` and `reopen` (R-STUCK-1, R-VERIFY-1, R-VERIFY-2), and `set` refuses them (exit 1,
   `BAD_VALUE`), so no agent can write a passed check by hand. A `--priority` must be one of the
   configured priorities, as `add` requires, and is refused otherwise (`BAD_VALUE`, nothing written).
+  From v1.9 `set --add-files <entries> --note <why>` adds to `files` with a note (R-SCOPE-6).
 - **R-WRITE-9 MUST** Status changes follow this table. Anything else is refused (exit 1,
   `BAD_TRANSITION`) with the current status and the commands allowed from it.
 
@@ -712,6 +713,8 @@ or with `--json` the task as it is after the change.
   | `verify_timeout_seconds` | `300` | how long a `verify` command may run before it is stopped and counts as failed |
   | `verify_attempts` | `3` | failed checks after which `done` gives the task back (R-VERIFY-1) |
   | `verify_refuse` | `["pnpm build", "npm run build", "yarn build", "cargo build --release", "msbuild", "setup.exe", "npm install", "pnpm install", "yarn install"]` | texts that mark a `verify` line as a long build or install; `done` refuses a line that contains one (compared in lower case) unless `--allow-long-verify` is given (R-VERIFY-8); `[]` switches the refusal off |
+  | `verify_jobs` | `1` | how many distinct `verify` commands `verify --wave` and `verify --retry-given-back` run at once, at least 1; `--jobs` wins (R-VERIFY-9, from v1.9) |
+  | `shared_files` | `[]` | `files` entries every task may touch at the same time; they never make two tasks share files (R-SCOPE-5, from v1.9) |
   | `verify_shell` | `[]` | the program and arguments that run a `verify` line, which is added as the last argument; empty: `pwsh -NoProfile -NonInteractive -Command` (else `powershell.exe` with the same arguments) on Windows, `sh -c` elsewhere |
   | `archive_file` | `"TODO-archive.md"` | archive file name |
   | `claim_ttl_hours` | `24` | when a claim becomes stale |
@@ -1736,6 +1739,36 @@ the check itself.
   - A test covers the refusal, `--allow-long-verify`, `--defer-verify`, an empty list, a custom
     pattern and the `check` warning.
 
+- **R-VERIFY-9 COULD** From v1.9 a wave runs each distinct check once, can run several at once, and
+  says how long each took (GitHub issue 16). 20 deferred checks, many of them the same command, took
+  about 25 minutes one after another.
+  - `verify --wave` and `verify --retry-given-back` group the tasks they run by their `verify`
+    command, compared after trimming, letter for letter. Every check of a run starts in the same
+    folder (R-VERIFY-1), so the same text is the same check. Each distinct command runs once, in the
+    order of its first task, and its result counts for every task of the group: each task gets its
+    own write, as before (a pass writes `verified`, or makes a given-back task done again; a failure
+    of `--wave` gives each task back).
+  - The output of the run goes to the log of the group's first task (`verify/<ID>.log`), and each
+    other task of the group gets a copy of that log.
+  - After each run, the text output prints one line: `T-001, T-004: passed in 41.2 s`,
+    `T-002: failed in 3.1 s` or `T-003: timed out after 300 s`. The lines come as the runs end,
+    before the summary lines, which stay in file order. The summary's first line names both
+    numbers: `checked 20 done task(s) with 12 command(s)`. `--json` adds `runs` to `data`: one
+    object per command run, with `tasks` (the IDs), `command`, `passed` (bool) and `seconds`
+    (a number, one decimal). `checked` still counts tasks.
+  - `--jobs <N>` (N at least 1), or `verify_jobs` in `todo.toml` (default 1), runs at most N
+    distinct commands at once; `--jobs` wins over the setting. Each result is written under the lock
+    as soon as its run ends, so a crash keeps the results so far. Commands that share a build folder
+    (two `cargo test` runs) wait for each other there, so N mainly helps other checks; the help says
+    so. `--jobs 0` is a usage error (exit 2).
+  - Not done: counting a check as passed because a broader command passed (the issue's third
+    proposal). todo cannot tell whether one command covers another; `verify --mark-verified --only
+    <IDS> --note <why>` (R-VERIFY-6) records such a judgement by a person or the planner.
+  - Tests: two tasks with one command run it once (a counter file shows one run) and both get
+    `verified`; a failing shared command gives both back; the logs; the per-run lines and `runs`;
+    `--jobs 2` with two commands that each wait for the other's marker file finishes only because
+    they run at once; `verify_jobs`; `--jobs 0`.
+
 - **R-VERIFY-5 COULD** From v1.5 tasks that a failed check gave back are found and closed in bulk
   (GitHub issue 4); each needed four commands before.
   - The give-back note of `verify --wave` keeps the last three non-empty lines of the output, joined
@@ -1816,6 +1849,10 @@ same checkout.
     `T-005: files: "src/host" is a folder; write it as "src/host/"`. The entry is kept as written,
     and the warning never changes the exit code. `add` and `set` give it before the result, so a
     `--json` envelope carries it in `warnings`.
+  - From v1.9 (GitHub issue 15) the same commands warn, in the same way, about an entry that is a
+    remark, not a path: it ends in `)`, holds ` (`, and nothing by that name exists:
+    `T-005: files: "bindings.ts (generated)" is not a path; write it as "bindings.ts"` (the text
+    before the last ` (`). Such an entry never matches a changed file.
   - A task *holds* its files while it is claimed, or blocked with an owner, and its claim is not
     stale (R-CLAIM-4). `next` and `next --claim` skip a ready task that overlaps a task another agent
     holds. `claim <task>` on such a task is refused (exit 1, `FILES_BUSY`) naming the task in the
@@ -1892,6 +1929,38 @@ same checkout.
   - Tests use a temporary repository: a clean folder, a changed file, a new file that was not
     added, a change outside the task's files, a change in `TODO.md`, a change that the `verify`
     command itself makes, a later commit, `--force`, wave mode, and `apply`.
+- **R-SCOPE-5 COULD** From v1.9 a project can name files that every task may touch at the same
+  time (GitHub issue 15). A registration file such as `lib.rs` or a message catalog is in many
+  tasks' `files`; each worker has its own worktree, and git merges the one-line changes, but every
+  second claim was refused and the worker waited for the orchestrator.
+  - `shared_files` in `todo.toml` is a list of entries written as in `files` (format.md §19):
+    paths, folders and patterns. An entry that is absolute or leaves the folder of `TODO.md` is a
+    `todo.toml` error.
+  - An entry of a task's `files` that lies within a shared entry (it is equal to it, lies below it,
+    or is a path the shared pattern matches) is left out when todo decides whether two tasks share
+    files: `next`, `next --claim`, `claim`, `list --ready`, `show --json` (`files_busy`), `summary`
+    and the lanes of `waves`. It stays in `files`: `done --commit` still needs it listed
+    (R-SCOPE-2).
+  - A claim whose task overlaps tasks that other agents hold only through shared entries succeeds,
+    with the note `claimed beside T-005, T-007 (shared files)`, so the orchestrator can expect the
+    merge. A real overlap outside them is refused as before.
+  - Not done: a `--share` flag on `claim`. Workers would pass it every time, and it would stop
+    protecting anything; the list is the project's decision, kept in one place.
+- **R-SCOPE-6 COULD** From v1.9 a task's agent can add a file it must change to the task's `files`
+  without waiting for the planner (GitHub issue 15), while files another agent holds stay protected.
+  - `set <task> --add-files <entries> --note <why>` adds the entries (separated by commas, as in
+    `files`) after the ones the task has, keeps those as written, and skips an entry the task
+    already lists (compared as `files` entries are). It writes the note
+    `files added: <entries> — <why>` in the same write. A task without `files`, or whose `files` says
+    `none`, gets the entries as its value.
+  - `--note` is required with `--add-files`, and `--add-files` cannot be combined with `--files` or
+    `--unset files` (usage errors, exit 2).
+  - An entry that overlaps the files of a task another agent holds (R-SCOPE-1, after
+    `shared_files`) refuses the change with `FILES_BUSY` (exit 1, nothing written), naming the tasks
+    as `claim` does: `task T-004 cannot add src/lib.rs: T-002 (claimed by bob) holds it; pass
+    --force to add it anyway`. With `--force` the note ends in `(forced: files held by T-002)`.
+  - Who may run it is as for any `set` (R-CLAIM-3): the owner needs no `--force`.
+  - The worker rules (`todo help worker`) name the command for a neighbouring file that must change.
 
 ### 5.31 Waves — WAVE
 

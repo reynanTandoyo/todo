@@ -985,6 +985,12 @@ failed, as `align` is. `timed_out` is `true` when the check was stopped after `v
 `false` when the command exited with a failing code (R-VERIFY-3), so a stopped check is told apart from one
 that failed.
 
+From todo 1.9 (`R-VERIFY-9`) `verify --wave` and `verify --retry-given-back` also print `runs`: one
+object per command that ran, with `tasks` (the IDs whose `verify` line is that command; it ran once for
+all of them), `command`, `passed` (bool) and `seconds` (the time it took, one decimal). With
+`--jobs` above 1 the objects are in the order the runs ended. `checked` still counts tasks; a failed
+group has one `failed` object per task, all with the same log text.
+
 ```json
 {
   "schema": "todo.verify.v1",
@@ -995,7 +1001,11 @@ that failed.
     "failed": [
       { "task": "T-002", "exit_code": 1, "last_line": "2 tests failed", "timed_out": false, "log": "…/verify/T-002.log" }
     ],
-    "given_back": ["T-002"]
+    "given_back": ["T-002"],
+    "runs": [
+      { "tasks": ["T-001"], "command": "cargo test --test cmd_a", "passed": true, "seconds": 41.2 },
+      { "tasks": ["T-002"], "command": "cargo test --test cmd_b", "passed": false, "seconds": 3.1 }
+    ]
   },
   "warnings": []
 }

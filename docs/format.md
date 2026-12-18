@@ -268,6 +268,8 @@ Notes the tool writes itself:
 | `done --force` with a commit outside the task's files | `forced done outside files: <files>` |
 | `done --force` while the task's files hold changes the commit does not hold (from todo 1.2) | `forced done with uncommitted changes: <files>` |
 | `claim --force` of a task whose files another agent holds | `forced claim (files held by <ID>)` |
+| `claim` of a task that overlaps tasks other agents hold only through `shared_files` (from todo 1.9) | `claimed beside <ID>, <ID> (shared files)` |
+| `set --add-files <entries> --note <why>` (from todo 1.9) | `files added: <entries> — <why>`, with ` (forced: files held by <ID>)` after `--force` |
 | `split`, on the task that became a milestone | `split into <ID>, <ID>, …` |
 
 A task is *given back* when it is blocked and the latest of its `blocked — …` and `stuck — …` notes
@@ -451,7 +453,9 @@ Both are lists separated by commas, each entry trimmed. An entry is one of:
 - a **folder**, ending in `/`, such as `src/gpu/`, which covers everything below it (from todo
   1.8.1 an entry without the `/` covers what lies below it too, since it may name a folder:
   `src/gpu` covers `src/gpu/a.c`; `todo add`, `set` and `check` warn when such an entry names an
-  existing folder);
+  existing folder; from todo 1.9 they also warn about an entry that is a remark, such as
+  `bindings.ts (generated)`, and the `shared_files` setting names entries that never make two tasks
+  share files);
 - a **pattern** with `*`, such as `src/*.c` or `tests/**/fixture_*.md`: `*` matches any characters
   except `/`, and `**` as a whole path part matches any number of folders.
 
