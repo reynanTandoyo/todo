@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.8.0 -->
+<!-- todo-tool: 1.8.1 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2957,6 +2957,207 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, claude-main): added
 - note (2026-12-18, phase-T-322-claude): verify deferred
 - note (2026-12-18, phase-T-322-claude): done — check warns about a files entry that names an existing folder without the trailing slash, for unfinished tasks; tests added in tests/cmd_check.rs; run in TEST
+
+### T-323 · GitHub issue 16: a wave runs each distinct check once, several at once, and says how long each took
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: verify --wave and verify --retry-given-back run a command that several tasks share only once, can run several commands at once with --jobs or verify_jobs, and print the time of every run, so the start of TEST no longer spends 25 minutes on repeated checks.
+- why: GitHub issue 16, filed against todo 1.8.0
+- summary: At the start of the test step, twenty task checks ran one after another for about 25 minutes, many of them the same command. Each distinct check now runs once, several can run at the same time, and each run says how long it took.
+- note (2026-12-18, claude-main): added
+
+### T-324 · GitHub issue 15: shared files keep no worker waiting, and a worker can add a file to its task
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: Files that many tasks change by one line can be named in shared_files so claims, next and waves ignore them, a task's agent can add a file to its files with set --add-files and a note unless another agent holds it, and a remark written in files is pointed out.
+- why: GitHub issue 15, filed against todo 1.8.0
+- summary: Parallel workers were stopped six times in one batch because several tasks touched the same registration file, and again when a worker had to change one neighbouring file. A project can now name such shared files, and a worker can add a file to its own task with a reason.
+- note (2026-12-18, claude-main): added
+
+### T-325 · todo.toml settings verify_jobs and shared_files (issues 15 and 16)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-323
+- why: GitHub issues 15 and 16: phase runs todo verify --wave without extra flags, so parallel runs need a setting, and the shared files are the project's decision
+- summary: Two new project settings: how many checks may run at once, and which files many tasks may change at the same time.
+- files: src/ops/config.rs, tests/config_toml.rs
+- read: src/ops/config.rs, src/ops/scope.rs, tests/config_toml.rs, docs/requirements.md
+- steps:
+  1. In src/ops/config.rs add two fields to `OpsConfig`, after `verify_refuse`: `/// How many distinct verify commands verify --wave and --retry-given-back run at once (verify_jobs, R-VERIFY-9, default 1).` `pub verify_jobs: u64,` and `/// files entries that never make two tasks share files (shared_files, R-SCOPE-5); empty by default.` `pub shared_files: Vec<ScopeEntry>,`. In `Default` set `verify_jobs: 1` and `shared_files: Vec::new()`. Import `use crate::ops::scope::{ScopeEntry, outside_folder_reason};`.
+  2. In `from_toml_str`, next to the `"verify_attempts"` arm, add `"verify_jobs" => { cfg.verify_jobs = expect_u64(&key, val, line, 1)?; }`.
+  3. Add the arm `"shared_files" => { let mut entries = Vec::new(); for text in expect_string_list(&key, val, line, false)? { if let Some(reason) = outside_folder_reason(&text) { return Err(toml_err(line, format!("shared_files entry {text:?} {reason}"))); } match ScopeEntry::parse(&text) { Some(entry) => entries.push(entry), None => return Err(toml_err(line, format!("shared_files entry {text:?} names no file"))), } } cfg.shared_files = entries; }`.
+  4. In tests/config_toml.rs add the test `verify_jobs_and_shared_files_parse_with_their_defaults`: `OpsConfig::default()` has `verify_jobs == 1` and empty `shared_files`; `OpsConfig::from_toml_str("verify_jobs = 4\nshared_files = [\"src/lib.rs\", \"frame/messages/\"]\n")` is Ok, with `verify_jobs == 4` and `shared_files.len() == 2`, and `shared_files[0] == todo::ops::scope::parse_files("src/lib.rs")[0]`.
+  5. In tests/config_toml.rs add the test `bad_verify_jobs_and_shared_files_are_refused_with_their_line`: `from_toml_str` returns Err for `"verify_jobs = 0\n"`, for `"shared_files = \"src/lib.rs\"\n"` (not a list), for `"\nshared_files = [\"../other/lib.rs\"]\n"` (its message contains `todo.toml:2:` or the error's file/line detail says line 2, as the other line tests check, and `leaves the folder`), and for `"shared_files = [\"C:/abs/lib.rs\"]\n"` (message contains `is absolute`). Look at how `unknown_key_and_bad_values_report_todo_toml_line_and_message` reads the line and copy that.
+  6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: todo.toml accepts verify_jobs (at least 1, default 1) and shared_files (a list of files entries inside the project), and reports a bad value with its line.
+- verify: cargo test --all-features --test config_toml
+- reqs: R-CFG-2,R-VERIFY-9,R-SCOPE-5
+- note (2026-12-18, claude-main): added
+
+### T-326 · verify --wave runs each distinct command once and prints how long each run took (issue 16)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-323
+- why: GitHub issue 16: many deferred checks were the same command and each ran again
+- summary: When several finished tasks have the same check, it now runs once for all of them, and each run reports its time.
+- files: src/cli/verify.rs, tests/cmd_verify_groups.rs
+- read: src/cli/verify.rs, src/ops/verify.rs, tests/cmd_verify.rs, tests/cmd_given_back.rs, docs/requirements.md, docs/json.md
+- steps:
+  1. Read the new requirement R-VERIFY-9 in docs/requirements.md first. This task does the grouping, the per-run lines and the JSON `runs`; runs stay one after another (a later task adds --jobs).
+  2. In src/cli/verify.rs add, below `WaveJson`: `/// One distinct verify command of a wave and the tasks whose line it is (R-VERIFY-9).` `struct Group { command: String, ids: Vec<String> }` and `/// JSON of one command run of a wave (R-VERIFY-9).` `#[derive(Serialize)] struct RunJson { tasks: Vec<String>, command: String, passed: bool, seconds: f64 }`. Add the field `runs: Vec<RunJson>` to `WaveJson` (after `given_back`, before `manual`).
+  3. Add `/// The tasks to run, grouped by their verify command compared after trimming, in the order of each command's first task (R-VERIFY-9).` `fn group_by_command(pending: &[(String, String)]) -> Vec<Group>`: for each `(id, command)`, find a group whose `command == command.trim()`; push the id there, or push a new `Group { command: command.trim().to_string(), ids: vec![id.clone()] }`.
+  4. Add `/// Runs one group's command in `folder`, writing the output to the log of its first task and a copy to the log of each other task; returns the outcome and the seconds it took.` `fn run_group(found: &FoundTodo, cfg: &OpsConfig, folder: &Path, group: &Group) -> Result<(CheckOutcome, f64)>`: `let log = log_of(found, &group.ids[0])?;` (use `group.ids.first()` and return `TodoError::new(ErrorCode::VerifyNotRun, "a verify group without tasks")` if it is empty; never index with `[0]`), `let started = std::time::Instant::now();`, `let outcome = verify::run_check(cfg, &group.command, folder, &log)?;`, `let seconds = started.elapsed().as_secs_f64();`, then for each other id `std::fs::copy(&log, log_of(found, id)?)` mapped to `TodoError::new(ErrorCode::WriteFailed, format!("could not copy {} to the log of {id}: {e}", log.display()))`; return `Ok((outcome, seconds))`. Create the parent folder of each copy target first is not needed: all logs are in the same verify folder, which run_check created.
+  5. In `check_wave`, after the dry-run return and the `manual` list, compute `let cwd = std::env::current_dir().unwrap_or_default(); let folder = verify_folder(found, &cwd);` once and `let groups = group_by_command(&pending);`. Replace the loop `for (id, command) in &pending` by a loop over `groups`: `let (outcome, seconds) = run_group(found, cfg, &folder, group)?;` then call a new function `record_group(ctx, out, found, cfg, &quiet, retry, group, outcome, seconds, &mut passed, &mut failed, &mut runs)?` (allow clippy::too_many_arguments on it if clippy asks, or pass a small struct; keep it simple).
+  6. `record_group` does for every id of the group what the old loop did for one task: `CheckOutcome::Passed` writes `VerifyRetryPassed`/`VerifyPassed` with `command: &group.command` and pushes the id to `passed`; `CheckOutcome::Failed(failure)` writes `VerifyWaveFailed` (only when not `retry`, with `failure.note_text()`) and pushes `(id, failure_for_id)` to `failed`, where `failure_for_id` is a clone of `failure` with `log` set to `log_of(found, id)?`; `CheckOutcome::NotRun { reason }` returns `Err(verify::not_run_error(&group.ids.join(", "), &reason))`. It pushes one `RunJson { tasks: group.ids.clone(), command: group.command.clone(), passed: matches!(outcome, CheckOutcome::Passed), seconds: (seconds * 10.0).round() / 10.0 }`. In text mode (`!out.is_json()`) it prints one line right away: `{ids joined with ", "}: passed in {seconds:.1} s`, or `...: failed in {seconds:.1} s`, or for a failure with `timed_out` `...: timed out after {cfg.verify_timeout_seconds} s`.
+  7. In the summary keep every existing line, but change `checked {n} {what} task(s)` to `checked {n} {what} task(s) with {groups.len()} command(s)`. Put `runs` into the `WaveJson`. Remove `run_in_folder` only if nothing else uses it (check_one still does: keep it).
+  8. In META.details of src/cli/verify.rs, after `one after another in file order,` add: `running each distinct command once for all the tasks that have it (R-VERIFY-9) and printing how long each run took,`.
+  9. Create tests/cmd_verify_groups.rs (header `//! CLI tests for verify --wave and --retry-given-back running each distinct command once (R-VERIFY-9, GitHub issue 16).`), with helpers copied from tests/cmd_verify.rs (`todo`, `block`, `file`, `pass_check`, `fail_check`; same `mod common;` imports) and `write_toml(&work, "verify_when = \"wave\"\n")`. A counting check appends one line per run to `runs.txt` in the project folder: on Windows `Add-Content -Path runs.txt -Value x; exit 0`, elsewhere `echo x >> runs.txt; exit 0`.
+  10. Test `one_command_shared_by_two_tasks_runs_once_and_both_are_verified`: T-001 and T-002 done (owner alice, `priority: P1 · difficulty: 2`) with the same counting check (T-002's line with an extra trailing space after the command), T-003 done with `pass_check()`. `verify --wave --agent planner` exits 0; `runs.txt` has exactly one line; TODO.md has three `- verified:` lines; stdout contains `T-001, T-002: passed in ` and `T-003: passed in ` and `checked 3 done task(s) with 2 command(s)`.
+  11. Test `a_failing_shared_command_gives_every_task_of_the_group_back`: T-001 and T-002 done with `fail_check("broken")`; exit 1; stdout contains `T-001, T-002: failed in ` and `given back (blocked, as stuck): T-001, T-002`; both tasks are `- status: blocked` in TODO.md. Run it once more as `--json verify --wave --agent planner` on a fresh copy of the fixture: `data.failed` has two objects, T-001 and T-002, and the files named by their `log` both exist and hold the same text.
+  12. Test `json_runs_list_each_command_once_with_its_tasks`: T-001, T-002 with `pass_check()`, T-003 with `fail_check("bad")`; `--json verify --wave --agent planner`; `data.checked == 3`; `data.runs` has 2 objects; the first has `tasks == ["T-001","T-002"]`, `passed == true`, `command == "exit 0"`, and `seconds` is a number; the second has `tasks == ["T-003"]` and `passed == false`; `data.failed[0].task == "T-003"`.
+  13. Test `retry_given_back_runs_a_shared_command_once`: T-001 and T-002 blocked and given back by a failed check (copy the blocked given-back fixture lines from tests/cmd_given_back.rs: `status: blocked`, no owner, `commit:` line and the `stuck — verify failed after done: x` note), both with the counting check; `verify --retry-given-back --agent planner` exits 0, `runs.txt` has one line, both tasks are done again.
+  14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: verify --wave and --retry-given-back run a command shared by several tasks once, record the result on each task, copy the log to each task, print one line per run with its seconds, and --json carries runs.
+- verify: cargo test --all-features --test cmd_verify_groups --test cmd_verify --test cmd_given_back --test cmd_manual_verify
+- reqs: R-VERIFY-9
+- note (2026-12-18, claude-main): added
+
+### T-327 · verify --wave --jobs N and verify_jobs run several distinct commands at once (issue 16)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-323
+- why: GitHub issue 16: independent checks waited for each other
+- summary: Checks that do not depend on each other can now run at the same time, set per run or for the whole project.
+- depends: T-325,T-326
+- files: src/cli/verify.rs, tests/cmd_verify_jobs.rs
+- read: src/cli/verify.rs, tests/cmd_verify.rs, docs/requirements.md
+- steps:
+  1. Read R-VERIFY-9 in docs/requirements.md. The grouping (`Group`, `group_by_command`, `run_group`, `record_group`) is already in src/cli/verify.rs; this task runs groups at once.
+  2. In `Args` of src/cli/verify.rs add `/// Run at most N distinct verify commands at once (with --wave or --retry-given-back); overrides verify_jobs in todo.toml (default 1).` `#[arg(long, value_name = "N", value_parser = clap::value_parser!(u64).range(1..), conflicts_with = "mark_verified")] pub jobs: Option<u64>,` and add `"jobs"` to the `conflicts_with_all` list of `task`. Pass `args.jobs` into `check_wave` (new parameter `jobs: Option<u64>`).
+  3. In `check_wave` compute `let jobs = usize::try_from(jobs.unwrap_or(cfg.verify_jobs).max(1)).unwrap_or(usize::MAX);`. When `jobs == 1` or there is at most one group, keep the current loop exactly. Otherwise run the groups with `std::thread::scope`: a `std::sync::mpsc::channel::<(usize, Result<(CheckOutcome, f64)>)>()`; keep `next` (the next group index) and `running` (threads started and not yet received); while `next < groups.len() || running > 0`: first start threads while `running < jobs && next < groups.len()` (each thread calls `run_group(found, cfg, &folder, &groups[index])` and sends `(index, result)`; clone the sender into each thread and use `let _ = tx.send(...)`), then `rx.recv()` one result (map a receive error to `TodoError::new(ErrorCode::VerifyNotRun, "a verify run ended without a result")`), decrement `running`, and call `record_group` for `groups[index]` with that outcome, using `?` so the first error stops the loop (the scope still waits for running threads). `FoundTodo` and `OpsConfig` are shared by reference; if the compiler says a type is not `Sync`, clone what the thread needs before spawning.
+  4. The order of the per-run lines and of `runs` is the order runs end; the summary lists (`passed`, `failed`, `given back`) must stay in file order: sort `passed` and `failed` by the position of the id in `pending` after the loop (only when jobs > 1).
+  5. In META.details add, after the sentence about R-VERIFY-9 grouping: `--jobs <N>, or verify_jobs in todo.toml (default 1), runs at most N distinct commands at once and writes each result as its run ends; commands that share a build folder, such as two cargo test runs, wait for each other there.` Add the example `"todo verify --wave --jobs 4 --agent planner"`.
+  6. Create tests/cmd_verify_jobs.rs (header `//! CLI tests for verify --wave --jobs and verify_jobs (R-VERIFY-9, GitHub issue 16).`) with helpers copied from tests/cmd_verify.rs. Two waiting checks: A writes `a.mark` then waits up to 20 seconds for `b.mark` and passes only if it appeared; B the same with the names swapped. On Windows: `Set-Content -Path a.mark -Value ok; $i = 0; while (-not (Test-Path b.mark) -and $i -lt 200) { Start-Sleep -Milliseconds 100; $i++ }; if (Test-Path b.mark) { exit 0 } else { exit 1 }`; elsewhere: `echo ok > a.mark; i=0; while [ ! -f b.mark ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done; [ -f b.mark ]`. Write `verify_when = "wave"` and `verify_timeout_seconds = 60` in todo.toml.
+  7. Test `two_jobs_run_two_commands_at_once`: T-001 done with check A, T-002 done with check B; `verify --wave --jobs 2 --agent planner` exits 0 and both tasks get `- verified:`. (One after another, A would wait 20 seconds for a file B never wrote yet and fail.)
+  8. Test `verify_jobs_in_todo_toml_runs_commands_at_once`: the same fixture with `verify_jobs = 2` added to todo.toml and no `--jobs`; exits 0, both verified.
+  9. Test `jobs_one_runs_one_after_another`: the same fixture with `--jobs 1`; exits 1 (A fails waiting) — this shows the default is still one at a time. Keep `verify_timeout_seconds = 60` so it ends within about 20 seconds.
+  10. Test `jobs_zero_is_a_usage_error`: `verify --wave --jobs 0 --agent planner` exits 2 and TODO.md is unchanged.
+  11. Test `the_summary_stays_in_file_order_with_jobs`: T-001 with a check that sleeps 2 seconds then passes (`Start-Sleep -Seconds 2; exit 0` / `sleep 2; exit 0`), T-002 with `exit 0`; `--jobs 2`; stdout contains `passed: T-001, T-002`.
+  12. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: With --jobs 2 or verify_jobs = 2 two commands run at the same time and each result is written when its run ends; the summary stays in file order; --jobs 0 is a usage error.
+- verify: cargo test --all-features --test cmd_verify_jobs --test cmd_verify_groups
+- reqs: R-VERIFY-9
+- note (2026-12-18, claude-main): added
+
+### T-328 · Entries in shared_files never make two tasks share files; a claim beside them notes it (issue 15)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-324
+- why: GitHub issue 15: claims on registration files that every task touches were refused six times in one batch
+- summary: Claims, the next task and the waves now ignore the files a project marked as shared, and a claim that only shares those files says so in a note.
+- depends: T-325
+- files: src/ops/scope.rs, src/ops/waves.rs, tests/cmd_shared_files.rs
+- read: src/ops/scope.rs, src/ops/waves.rs, src/ops/config.rs, tests/cmd_scope.rs, docs/requirements.md
+- steps:
+  1. Read R-SCOPE-5 in docs/requirements.md first. `cfg.shared_files: Vec<ScopeEntry>` already exists (src/ops/config.rs).
+  2. In src/ops/scope.rs add `/// Whether the task entry `entry` lies within the shared entry `shared` (R-SCOPE-5): equal, below it, or a path its pattern matches.` `fn within_shared(entry: &ScopeEntry, shared: &ScopeEntry) -> bool { if entry.text == shared.text { return true; } match shared.kind { Kind::Folder => entry.text.starts_with(&shared.text), Kind::Path => lies_below(&entry.text, &shared.text), Kind::Pattern => entry.kind == Kind::Path && glob_matches(&shared.text, &entry.text) } }` and `/// `entries` without those that lie within an entry of `shared` (R-SCOPE-5, the shared_files of todo.toml).` `#[must_use] pub fn without_shared(entries: Vec<ScopeEntry>, shared: &[ScopeEntry]) -> Vec<ScopeEntry>` that returns `entries` unchanged when `shared` is empty and otherwise keeps the entries for which no shared entry gives `within_shared`.
+  3. In src/ops/scope.rs add `/// The tasks other than `except` that hold files overlapping `entries` (R-SCOPE-1), in file order, leaving out the tasks `agent` holds and, in each holder's files, the entries within `shared`.` `#[must_use] pub fn holders_of<'a>(doc: &'a Document, entries: &[ScopeEntry], except: TaskId, agent: Option<&str>, now: DateTime<FixedOffset>, cfg: &OpsConfig, shared: &[ScopeEntry]) -> Vec<&'a Task>`: the filter that `files_busy` has today, with `other.id != except`, and the overlap test `scopes_overlap(entries, &without_shared(parse_files(theirs), shared))`. Import `TaskId` from `crate::doc` (check its path where src/ops/waves.rs imports it). Change `files_busy` to compute `let mine = without_shared(parse_files(files), &cfg.shared_files);`, return an empty Vec when `mine` is empty, and return `holders_of(doc, &mine, task.id, agent, now, cfg, &cfg.shared_files)`. Its doc comment gets: `Entries within shared_files (R-SCOPE-5) never count.`
+  4. In `check_claim_files`, where it now returns `Ok(None)` because `busy` is empty, first check for neighbours through shared files: when `cfg.shared_files` is not empty and the task declares files, `let raw = parse_files(files);` and `let beside = holders_of(doc, &raw, task.id, Some(agent), now, cfg, &[]);`; when `beside` is not empty return `Ok(Some(format!("claimed beside {} (shared files)", ids.join(", "))))` with the formatted IDs; otherwise `Ok(None)`. (Every such holder overlaps only through shared entries, since `busy` was empty.)
+  5. In src/ops/scope.rs make the holder list text reusable: add `/// The tasks in the way as a refusal names them: `T-002 (claimed by bob), T-005 (blocked, ...)`.` `#[must_use] pub fn holders_text(busy: &[&Task], cfg: &OpsConfig) -> String` built from the `in_the_way` code of `files_busy_error` (joined with ", "), and let `files_busy_error` use it. The message text of `files_busy_error` must not change.
+  6. In src/ops/waves.rs, in `plan_waves` where the lanes are computed, change `.map(parse_files)` to `.map(|files| without_shared(parse_files(files), &cfg.shared_files))` and import `without_shared`.
+  7. Add unit tests to the `mod tests` of src/ops/scope.rs: `without_shared` keeps everything with an empty list; with shared `parse_files("src/lib.rs, frame/messages/, gen/*.ts")` it drops `src/lib.rs`, `frame/messages/de.ftl`, `frame/messages/`, `gen/a.ts`, and keeps `src/main.rs`, `src/` and `frame/`; with shared `parse_files("frame/messages")` (no slash) it drops `frame/messages/de.ftl`.
+  8. Create tests/cmd_shared_files.rs (header `//! CLI tests for shared_files in todo.toml (R-SCOPE-5, GitHub issue 15).`) using `setup_proj`, `run_todo`, `write_toml`, `read_text`, `stderr_text`, `parse_json` from `mod common;` (see tests/cmd_scope.rs for a fixture with a claimed holder and a fresh `claimed:` time with `TODO_TEST_NOW`; copy its body and time handling).
+  9. Test `a_claim_that_overlaps_only_on_shared_files_succeeds_with_a_note`: todo.toml `shared_files = ["src/lib.rs"]`; T-001 claimed by alice with `files: src/lib.rs, src/a.rs`; T-002 open with `files: src/lib.rs, src/b.rs`; `--agent bob claim T-002` exits 0 and TODO.md has the note text `claimed beside T-001 (shared files)`.
+  10. Test `a_real_overlap_is_still_refused`: same, but T-002 has `files: src/lib.rs, src/a.rs`; `--json --agent bob claim T-002` exits 1 with error code `FILES_BUSY`.
+  11. Test `without_shared_files_the_claim_is_refused_as_before`: the first fixture without todo.toml; exit 1, `FILES_BUSY`.
+  12. Test `next_hands_out_a_task_that_shares_only_shared_files`: the first fixture; `--json --agent bob next --claim` exits 0 and claims T-002.
+  13. Test `waves_puts_tasks_that_share_only_shared_files_in_separate_lanes`: T-001 and T-002 both open (level 1, no depends) with the first fixture's files; with the todo.toml `todo waves` prints `2 lanes`; without it `1 lane`.
+  14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: With shared_files set, a claim that overlaps another agent's task only on shared entries succeeds with the note claimed beside <ID> (shared files), a real overlap is still refused, and waves puts such tasks in separate lanes.
+- verify: cargo test --all-features --test cmd_shared_files --test cmd_scope --test ops_scope --test cmd_waves
+- reqs: R-SCOPE-5,R-SCOPE-1
+- note (2026-12-18, claude-main): added
+
+### T-329 · set --add-files adds entries to a task's files with a note, unless another agent holds them (issue 15)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-324
+- why: GitHub issue 15: a worker that had to change one neighbouring file waited for the planner to widen its files
+- summary: A worker can add a file it has to change to its own task, with the reason recorded, as long as no other worker is busy with that file.
+- depends: T-328
+- files: src/ops/task_ops.rs, src/cli/set.rs, tests/cmd_set_add_files.rs
+- read: src/ops/task_ops.rs, src/cli/set.rs, src/ops/scope.rs, tests/cmd_scope.rs, docs/requirements.md, docs/format.md
+- steps:
+  1. Read R-SCOPE-6 in docs/requirements.md first. `without_shared`, `holders_of` and `holders_text` already exist in src/ops/scope.rs.
+  2. In src/ops/task_ops.rs add to `pub enum SetChange<'a>` the variant `/// Add a note in the same write (from v1.9: set --add-files, R-SCOPE-6).` `Note(&'a str),`. Where the `Set` changes are applied (`for change in *changes`), add the arm `SetChange::Note(text) => builder.add_note(&date, agent, text),` (the same `date` and `agent` the notes below that loop use). In the function around line 340 that lists the keys of changes (`SetChange::Title(_) => continue`), change it to `SetChange::Title(_) | SetChange::Note(_) => continue`. Fix any other non-exhaustive match the compiler reports the same way (a note changes no field).
+  3. In `Args` of src/cli/set.rs add `/// Add these entries to files (comma-separated), keeping the ones there; needs --note (R-SCOPE-6).` `#[arg(long, value_name = "ENTRIES", conflicts_with = "files", requires = "note")] pub add_files: Option<String>,` and `/// Why --add-files adds the entries; written as the note "files added: <entries> — <why>".` `#[arg(long, value_name = "TEXT", requires = "add_files")] pub note: Option<String>,`. Check first that `set` has no `note` argument yet; if a global option is named `note`, tell the planner with todo stuck instead of guessing.
+  4. In `run` of src/cli/set.rs, when `args.add_files` is given: refuse `--unset files` together with it (`TodoError::new(ErrorCode::Usage, "--add-files cannot be combined with --unset files")`) and an empty note after trimming (`ErrorCode::Usage`, `"--note cannot be empty for --add-files"`). Then call a new function `fn files_to_add(ctx: &Context, task_input: &str, add: &str, note: &str) -> Result<Option<(String, String)>>` that returns the new `files` value and the note text, or `None` when nothing is new. It reads the document as `checked_commit` does (`ctx.load_config_with_found()`, `read_file_with_snapshot`, `parse_doc_for_write`, `resolve_task_in_doc`), takes `let existing: Vec<&str> = declared_files(task.files.as_deref()).map(raw_entries).into_iter().flatten().collect();`, and keeps each entry of `raw_entries(add)` whose `ScopeEntry::parse` is `Some` and differs from the parsed form of every existing entry and of every entry kept before it. When none is kept, return `Ok(None)`.
+  5. Still in `files_to_add`: `let added = parse_files(&kept.join(", "));` and `let holders = holders_of(&doc, &without_shared(added, &cfg.shared_files), task.id, ctx.agent.as_deref(), current_time(), &cfg, &cfg.shared_files);` (`current_time` from `crate::lock`, as src/cli/check.rs imports it). When `holders` is not empty and `!ctx.force`, return `Err(TodoError::new(ErrorCode::FilesBusy, format!("task {id} cannot add {}: {} holds it; pass --force to add it anyway", kept.join(", "), holders_text(&holders, &cfg))).with_task(id.clone()).with_detail("files_busy", serde_json::json!(ids)))` with `ids` the formatted holder IDs. With `--force` the note gets the suffix ` (forced: files held by {ids joined with ", "})`.
+  6. The new value is `existing.join(", ")` followed by `", "` and `kept.join(", ")`, or only `kept.join(", ")` when `existing` is empty. The note is `files added: {kept joined with ", "} — {note trimmed}{suffix}`.
+  7. Back in `run`: when `files_to_add` returns `None`, print `{task}: files already list {entries}; nothing written` with `out.write_line` (in JSON mode emit an ok envelope with `{"task": <id>, "added": []}`) and return `Ok(())`. Otherwise push `SetChange::Field("files", &value)` and `SetChange::Note(&note_text)` onto `changes` (after the named options), so they are written in the same `edit_one_task` call, and set `files_written = true` so the existing folder warning runs.
+  8. In META.details of src/cli/set.rs add: `--add-files <entries> --note <why> adds entries to files, keeps the ones there and writes the note files added: <entries> — <why>; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6).` and the example `"todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1"`.
+  9. Create tests/cmd_set_add_files.rs (header `//! CLI tests for set --add-files (R-SCOPE-6, GitHub issue 15).`), with fixtures like tests/cmd_scope.rs (a claimed holder with a fresh claim and `TODO_TEST_NOW`).
+  10. Test `the_owner_adds_a_file_with_a_note`: T-001 claimed by alice with `files: src/a.rs`; `--agent alice set T-001 --add-files "src/lib.rs, src/a.rs" --note "registers the command"` exits 0; TODO.md has `- files: src/a.rs, src/lib.rs` and a note containing `files added: src/lib.rs — registers the command`.
+  11. Test `adding_a_file_another_agent_holds_is_refused`: also T-002 claimed by bob with `files: src/lib.rs`; `--json --agent alice set T-001 --add-files src/lib.rs --note x` exits 1, error code `FILES_BUSY`, message contains `T-002 (claimed by bob)`, TODO.md unchanged. With `--force` added it exits 0 and the note ends with `(forced: files held by T-002)`.
+  12. Test `a_shared_file_another_agent_holds_can_be_added`: as the refused case plus todo.toml `shared_files = ["src/lib.rs"]`; exits 0.
+  13. Test `add_files_needs_a_note_and_cannot_go_with_files`: without `--note` exit 2; with `--files src/x.rs` as well exit 2.
+  14. Test `adding_only_listed_files_writes_nothing`: `--add-files src/a.rs --note x` exits 0, stdout contains `nothing written`, TODO.md unchanged.
+  15. Test `a_task_without_files_gets_the_entries`: T-001 without a files line; after `--add-files src/lib.rs --note x` TODO.md has `- files: src/lib.rs`.
+  16. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: set --add-files with --note appends new entries and writes the note in one write; an entry another agent holds is refused with FILES_BUSY unless --force; --note is required; entries already listed write nothing.
+- verify: cargo test --all-features --test cmd_set_add_files --test cmd_set_verify_warning --test cmd_files_folder_warning
+- reqs: R-SCOPE-6,R-WRITE-8
+- note (2026-12-18, claude-main): added
+
+### T-330 · add, set and check warn about a files entry that is a remark, not a path (issue 15)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-324
+- why: GitHub issue 15: an entry such as bindings.ts (generated) never matches a changed file, so the task's commit was refused later
+- summary: When a task's file list holds a remark instead of a file name, adding or changing the task or checking the list now says what to write instead.
+- depends: T-329
+- files: src/cli/set.rs, src/cli/check.rs, tests/cmd_files_folder_warning.rs
+- read: src/cli/set.rs, src/cli/check.rs, tests/cmd_files_folder_warning.rs, docs/requirements.md
+- steps:
+  1. Read the v1.9 bullet about remark entries under R-SCOPE-1 in docs/requirements.md.
+  2. In src/cli/set.rs, next to `folder_entries_without_slash`, add `/// The entries of `files` that are a remark, not a path (R-SCOPE-1, GitHub issue 15): each ends in `)`, holds ` (`, and nothing by that name exists below `base`. Returns each entry with the text before its last ` (`, trimmed.` `pub(crate) fn remark_entries<'a>(files: &'a str, base: &Path) -> Vec<(&'a str, &'a str)>`: for each `entry` of `raw_entries(files)`, when `entry.ends_with(')')` and `let Some((path, _)) = entry.rsplit_once(" (")` and `!base.join(entry).exists()` and `!path.trim().is_empty()`, push `(entry, path.trim())`.
+  3. In `warn_files_folders` of src/cli/set.rs, after the folder warnings, add for each `(entry, path)` of `remark_entries(files, base)`: `out.warn(format!("{}: files: \"{entry}\" is not a path; write it as \"{path}\"", task.id))`. Extend its doc comment with `, and about each entry that is a remark, not a path`.
+  4. In src/cli/check.rs, in `warn_files_entries`, after the folder warnings of an unfinished task, add the same check with `crate::cli::set::remark_entries(files, base)` and print `{label}:{line}: {id_str}: files: "{entry}" is not a path; write it as "{path}"` the way the folder warning there prints its line.
+  5. In tests/cmd_files_folder_warning.rs add the test `set_files_warns_about_a_remark_entry`: `set T-001 --agent alice --yes --files "bindings.ts (generated), src/a.rs"` exits 0, stderr contains `T-001: files: "bindings.ts (generated)" is not a path; write it as "bindings.ts"`, TODO.md keeps the value as written. And `a_path_that_exists_with_brackets_is_not_a_remark`: create the file `notes (old)` in the project folder; `--files "notes (old)"` gives no `is not a path` warning. And `add_files_warns_about_a_remark_entry` for `add` the way the folder test for add does it.
+  6. In tests/cmd_files_folder_warning.rs also add `check_warns_about_a_remark_entry_in_files`: T-001 open with `- files: bindings.ts (generated)`; `todo check` exits 0 and stderr contains `T-001: files: "bindings.ts (generated)" is not a path; write it as "bindings.ts"`.
+  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: add, set and check warn about an entry that ends in a bracketed remark and does not exist, naming the path to write instead; the entry stays as written and the exit code does not change.
+- verify: cargo test --all-features --test cmd_files_folder_warning
+- reqs: R-SCOPE-1,R-CHECK-1
+- note (2026-12-18, claude-main): added
+
+### T-331 · Worker and planner rules name set --add-files, shared_files and verify_jobs (issues 15 and 16)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-324
+- why: GitHub issues 15 and 16: workers and planners read only the rules text, so the new ways out must be named there
+- summary: The short rules that workers and planners read now mention adding a file to one's task, shared files and running checks at the same time.
+- depends: T-329
+- files: src/agents/worker.md, src/agents/planner.md
+- read: src/agents/worker.md, src/agents/planner.md, src/agents/mod.rs, docs/requirements.md
+- steps:
+  1. In src/agents/worker.md, after the line `- Commit only the listed files, with the task ID first in the message.`, add the line: `- A file outside `files` must change too: `todo set <id> --add-files <path> --note "<why>" --agent <name>` (refused while another agent holds it).` The file must stay at most 10 lines (WORKER_TEXT_MAX_LINES in src/agents/mod.rs); count them, the heading and the blank line included.
+  2. In src/agents/planner.md, after the bullet (under `Levels`, near line 33) that says tasks that share a file never run at the same time (`- Tasks that share a file never run at the same time: ...`), add: `- Files that many tasks change by one line, such as a registration file or a message catalog, go in `shared_files` in `todo.toml`; they then keep no task waiting. A worker may widen its own `files` with `todo set <id> --add-files`.` Keep the line width of the file (about 100 characters, continuation lines indented by two spaces).
+  3. In src/agents/planner.md, in the bullet about wave mode (`In wave mode (`verify_when = "wave"`), run `todo verify --wave` ...`), add at its end: ` Tasks with the same `verify` line run it once; `verify_jobs` in `todo.toml` runs several lines at once.`
+  4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: todo help worker names set --add-files in at most 10 lines, and todo help planner names shared_files, the single run of a shared verify line and verify_jobs.
+- verify: cargo test --all-features --lib agents
+- reqs: R-AGENT-1,R-SCOPE-5,R-SCOPE-6,R-VERIFY-9
+- note (2026-12-18, claude-main): added
 
 ## Questions
 
