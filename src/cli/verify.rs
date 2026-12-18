@@ -21,7 +21,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "verify",
     summary: "Run a task's verify command, or the checks of a finished wave",
     kind: CommandKind::Write,
-    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last lines of the output as the problem. `verify --retry-given-back` runs the current `verify` command of every task that a failed check gave back and that is still blocked (`list --given-back` shows them); a pass makes the task done again with the commit it already has, owned by the calling agent and with a `verified` line, so no `--commit` and no `--force` is needed; a failure changes nothing. Both forms print the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. `--only <IDS>` (comma-separated, or repeated) limits `--wave` and `--retry-given-back` to those tasks: nothing else is run, reopened or given back, and only a claim on a listed task refuses the run. `--dry-run` lists what would run and changes nothing. `verify --mark-verified --before <ID> --note <TEXT>` (or `--only <IDS>`) writes the `verified` line and a note on the done tasks that have a `verify` command and no `verified` line, without running anything; for tasks finished before waves were used. Without `--only`, `--wave` refuses to start while any task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
+    details: "`verify <task>` runs the task's `verify` command through `verify_shell`, outside the write lock, and changes nothing in TODO.md; the output goes to `verify/<ID>.log` in the state folder. `verify --wave` runs the command of every done task that has `verify` and no `verified` line, one after another in file order, running each distinct command once for all the tasks that have it (R-VERIFY-9) and printing how long each run took, and writes each result under its own lock: a pass writes `verified`; a failure reopens the task and gives it back as `stuck`, with the last lines of the output as the problem. `verify --retry-given-back` runs the current `verify` command of every task that a failed check gave back and that is still blocked (`list --given-back` shows them); a pass makes the task done again with the commit it already has, owned by the calling agent and with a `verified` line, so no `--commit` and no `--force` is needed; a failure changes nothing. Both forms print the tasks that passed, the tasks that failed and the tasks given back, and exits 1 when any failed. `--only <IDS>` (comma-separated, or repeated) limits `--wave` and `--retry-given-back` to those tasks: nothing else is run, reopened or given back, and only a claim on a listed task refuses the run. `--dry-run` lists what would run and changes nothing. `verify --mark-verified --before <ID> --note <TEXT>` (or `--only <IDS>`) writes the `verified` line and a note on the done tasks that have a `verify` command and no `verified` line, without running anything; for tasks finished before waves were used. Without `--only`, `--wave` refuses to start while any task is claimed (`ALREADY_CLAIMED`) unless `--force` is given. With `verify = false` in todo.toml, both exit 5 with `VERIFY_NOT_RUN`.",
     examples: &[
         "todo verify T-012 --agent planner",
         "todo verify --wave --agent planner",
@@ -96,9 +96,26 @@ struct WaveJson<'a> {
     passed: &'a [String],
     failed: Vec<FailedJson<'a>>,
     given_back: &'a [String],
+    /// One object per command run, in the order the runs happened (R-VERIFY-9).
+    runs: Vec<RunJson>,
     /// Tasks whose `verify` line is a hand check: not run, not given back (`R-VERIFY-7`).
     #[serde(skip_serializing_if = "<[String]>::is_empty")]
     manual: &'a [String],
+}
+
+/// One distinct verify command of a wave and the tasks whose line it is (R-VERIFY-9).
+struct Group {
+    command: String,
+    ids: Vec<String>,
+}
+
+/// JSON of one command run of a wave (R-VERIFY-9).
+#[derive(Serialize)]
+struct RunJson {
+    tasks: Vec<String>,
+    command: String,
+    passed: bool,
+    seconds: f64,
 }
 
 /// Runs `todo verify <task>` or `todo verify --wave`.
@@ -239,34 +256,33 @@ fn check_wave(
         .map(|task| cfg.id_config.format_id(task.id))
         .collect();
 
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let folder = verify_folder(found, &cwd);
+    let groups = group_by_command(&pending);
     let mut passed: Vec<String> = Vec::new();
     let mut failed: Vec<(String, Failure)> = Vec::new();
-    for (id, command) in &pending {
-        let log = log_of(found, id)?;
-        match run_in_folder(found, cfg, command, &log)? {
-            CheckOutcome::Passed => {
-                let op = if retry {
-                    TaskOp::VerifyRetryPassed { command }
-                } else {
-                    TaskOp::VerifyPassed { command }
-                };
-                edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
-                passed.push(id.clone());
-            }
-            CheckOutcome::Failed(failure) => {
-                if !retry {
-                    let note_text = failure.note_text();
-                    let op = TaskOp::VerifyWaveFailed {
-                        command,
-                        last_line: &note_text,
-                    };
-                    edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
-                }
-                failed.push((id.clone(), failure));
-            }
-            CheckOutcome::NotRun { reason } => return Err(verify::not_run_error(id, &reason)),
-        }
+    let mut runs: Vec<RunJson> = Vec::new();
+    for group in &groups {
+        let (outcome, seconds) = run_group(found, cfg, &folder, group)?;
+        record_group(
+            ctx,
+            out,
+            found,
+            cfg,
+            &quiet,
+            retry,
+            group,
+            outcome,
+            seconds,
+            &mut passed,
+            &mut failed,
+            &mut runs,
+        )?;
     }
+    // The summary lists stay in file order, whatever order the runs ended in (R-VERIFY-9).
+    let position = |id: &str| pending.iter().position(|(pending_id, _)| pending_id == id);
+    passed.sort_by_key(|id| position(id.as_str()));
+    failed.sort_by_key(|(id, _)| position(id.as_str()));
 
     let given_back: Vec<String> = if retry {
         Vec::new()
@@ -288,6 +304,7 @@ fn check_wave(
                 })
                 .collect(),
             given_back: &given_back,
+            runs,
             manual: &manual,
         };
         out.emit_json_ok(META.name, &json);
@@ -298,7 +315,11 @@ fn check_wave(
     } else {
         let what = if retry { "given-back" } else { "done" };
         if !pending.is_empty() {
-            out.write_line(&format!("checked {} {what} task(s)", pending.len()));
+            out.write_line(&format!(
+                "checked {} {what} task(s) with {} command(s)",
+                pending.len(),
+                groups.len()
+            ));
         }
         if !passed.is_empty() && retry {
             out.write_line(&format!("passed, done again: {}", passed.join(", ")));
@@ -323,6 +344,129 @@ fn check_wave(
     }
     if !failed.is_empty() {
         out.set_exit(ExitCode::Refused);
+    }
+    Ok(())
+}
+
+/// The tasks to run, grouped by their verify command compared after trimming, in the order of each
+/// command's first task (R-VERIFY-9).
+fn group_by_command(pending: &[(String, String)]) -> Vec<Group> {
+    let mut groups: Vec<Group> = Vec::new();
+    for (id, command) in pending {
+        let command = command.trim();
+        match groups.iter_mut().find(|group| group.command == command) {
+            Some(group) => group.ids.push(id.clone()),
+            None => groups.push(Group {
+                command: command.to_string(),
+                ids: vec![id.clone()],
+            }),
+        }
+    }
+    groups
+}
+
+/// Runs one group's command in `folder`, writing the output to the log of its first task and a copy
+/// to the log of each other task; returns the outcome and the seconds it took (R-VERIFY-9).
+fn run_group(
+    found: &FoundTodo,
+    cfg: &OpsConfig,
+    folder: &Path,
+    group: &Group,
+) -> Result<(CheckOutcome, f64)> {
+    let Some(first) = group.ids.first() else {
+        return Err(TodoError::new(
+            ErrorCode::VerifyNotRun,
+            "a verify group without tasks",
+        ));
+    };
+    let log = log_of(found, first)?;
+    let started = std::time::Instant::now();
+    let outcome = verify::run_check(cfg, &group.command, folder, &log)?;
+    let seconds = started.elapsed().as_secs_f64();
+    // A command that could not run wrote no log, so there is nothing to copy.
+    if matches!(outcome, CheckOutcome::NotRun { .. }) {
+        return Ok((outcome, seconds));
+    }
+    for id in group.ids.iter().skip(1) {
+        let target = log_of(found, id)?;
+        std::fs::copy(&log, &target).map_err(|e| {
+            TodoError::new(
+                ErrorCode::WriteFailed,
+                format!("could not copy {} to the log of {id}: {e}", log.display()),
+            )
+        })?;
+    }
+    Ok((outcome, seconds))
+}
+
+/// Records the outcome of one group's run for every task of the group, as the one-task loop did
+/// before (R-VERIFY-2, R-VERIFY-5, R-VERIFY-9): a pass writes `verified` (or makes a given-back task
+/// done again), and a failure of `--wave` gives each task back. Adds the run to `runs` and, in text
+/// mode, prints its line at once.
+#[allow(clippy::too_many_arguments)]
+fn record_group(
+    ctx: &Context,
+    out: &mut Output,
+    found: &FoundTodo,
+    cfg: &OpsConfig,
+    quiet: &FoundTodo,
+    retry: bool,
+    group: &Group,
+    outcome: CheckOutcome,
+    seconds: f64,
+    passed: &mut Vec<String>,
+    failed: &mut Vec<(String, Failure)>,
+    runs: &mut Vec<RunJson>,
+) -> Result<()> {
+    let ids = group.ids.join(", ");
+    let (run_passed, line) = match outcome {
+        CheckOutcome::Passed => {
+            for id in &group.ids {
+                let op = if retry {
+                    TaskOp::VerifyRetryPassed {
+                        command: &group.command,
+                    }
+                } else {
+                    TaskOp::VerifyPassed {
+                        command: &group.command,
+                    }
+                };
+                edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
+                passed.push(id.clone());
+            }
+            (true, format!("{ids}: passed in {seconds:.1} s"))
+        }
+        CheckOutcome::Failed(failure) => {
+            for id in &group.ids {
+                if !retry {
+                    let note_text = failure.note_text();
+                    let op = TaskOp::VerifyWaveFailed {
+                        command: &group.command,
+                        last_line: &note_text,
+                    };
+                    edit_one_task(ctx, out, META.name, id, &op, cfg, Some(quiet.clone()))?;
+                }
+                let mut own = failure.clone();
+                own.log = log_of(found, id)?;
+                failed.push((id.clone(), own));
+            }
+            let line = if failure.timed_out {
+                format!("{ids}: timed out after {} s", cfg.verify_timeout_seconds)
+            } else {
+                format!("{ids}: failed in {seconds:.1} s")
+            };
+            (false, line)
+        }
+        CheckOutcome::NotRun { reason } => return Err(verify::not_run_error(&ids, &reason)),
+    };
+    runs.push(RunJson {
+        tasks: group.ids.clone(),
+        command: group.command.clone(),
+        passed: run_passed,
+        seconds: (seconds * 10.0).round() / 10.0,
+    });
+    if !out.is_json() {
+        out.write_line(&line);
     }
     Ok(())
 }
