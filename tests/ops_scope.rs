@@ -41,8 +41,9 @@ fn a_folder_covers_everything_below_it_but_not_a_similar_name() {
     assert!(overlaps("src/gpu/", "src/gpu/shader.c"));
     assert!(overlaps("src/gpu/shader/deep.c", "src/gpu/"));
     assert!(!overlaps("src/gpu/", "src/gpu2/shader.c"));
-    // A file named `gpu` is not inside the folder `gpu/`.
-    assert!(!overlaps("src/gpu/", "src/gpu"));
+    // From v1.8.1 an entry without a trailing `/` may name a folder, so `gpu` covers what lies below
+    // `gpu/` (GitHub issue 14).
+    assert!(overlaps("src/gpu/", "src/gpu"));
 }
 
 #[test]
@@ -64,7 +65,8 @@ fn a_pattern_matches_files_in_its_own_folder_only() {
 fn a_double_star_part_matches_any_number_of_folders() {
     assert!(overlaps("tests/**/fixture_*.md", "tests/fixture_a.md"));
     assert!(overlaps("tests/**/fixture_*.md", "tests/x/y/fixture_b.md"));
-    assert!(!overlaps("tests/**/fixture_*.md", "tests/x/other.md"));
+    // `other.md` may name a folder (from v1.8.1), and a fixture file below it matches the pattern.
+    assert!(overlaps("tests/**/fixture_*.md", "tests/x/other.md"));
     assert!(overlaps("**/x.c", "x.c"));
     assert!(overlaps("**/x.c", "a/b/x.c"));
 }
@@ -89,6 +91,24 @@ fn two_patterns_overlap_unless_their_fixed_parts_differ() {
 fn a_folder_and_a_pattern_overlap_when_the_pattern_can_reach_the_folder() {
     assert!(overlaps("src/", "src/*.c"));
     assert!(!overlaps("docs/", "src/*.c"));
+}
+
+#[test]
+fn an_entry_without_a_slash_covers_what_lies_below_it() {
+    // From v1.8.1 (GitHub issue 14): `src/host` may name a folder, so it covers what lies below it.
+    assert!(overlaps("src/host", "src/host/a.rs"));
+    assert!(overlaps("src/host/a.rs", "src/host"));
+    assert!(overlaps("src/host", "src/host/"));
+    assert!(overlaps("src/host", "src/host/deep/"));
+    assert!(overlaps("src/host", "src/host/*.rs"));
+    assert!(overlaps("src/host", "**/b.rs"));
+    assert!(overlaps("src/host", "src\\host\\a.rs"));
+    assert!(!overlaps("src/host", "src/hostile.rs"));
+    assert!(!overlaps("src/host", "src/hostile/a.rs"));
+    assert!(!overlaps("src/host", "src/*.rs"));
+    assert!(!overlaps("src/lib/mod.rs", "src/*.rs"));
+    // `src/*` matches the file `src/host` itself; that overlap held before v1.8.1 too.
+    assert!(overlaps("src/host", "src/*"));
 }
 
 #[test]
@@ -162,6 +182,26 @@ fn a_path_that_leaves_the_folder_is_never_inside_even_for_a_wildcard() {
 fn a_star_in_a_changed_file_name_is_an_ordinary_character() {
     assert!(inside("src/", "src/a*b.c"));
     assert!(!inside("src/a.c", "src/a*b.c"));
+}
+
+#[test]
+fn a_changed_file_below_an_entry_without_a_slash_is_in_scope() {
+    // GitHub issue 14: `crates/example/src/host` may be a folder, so the files below it are inside.
+    let entries = parse_files("crates/example/src/host");
+    assert!(path_in_scope(
+        &entries,
+        "crates/example/src/host/construction.rs"
+    ));
+    assert!(path_in_scope(
+        &entries,
+        "crates\\example\\src\\host\\deep\\a.rs"
+    ));
+    assert!(path_in_scope(&entries, "crates/example/src/host"));
+    assert!(!path_in_scope(&entries, "crates/example/src/hostile.rs"));
+    assert!(!path_in_scope(&entries, "crates/example/src"));
+    // A changed file never covers an entry, whether the entry is a folder or a file.
+    assert!(!path_in_scope(&parse_files("src/host/"), "src"));
+    assert!(!path_in_scope(&parse_files("src/host/a.rs"), "src/host"));
 }
 
 #[test]
@@ -253,6 +293,34 @@ fn lanes_match_the_pairwise_rule_for_folders_patterns_and_case() {
 fn an_item_without_files_is_a_lane_of_its_own() {
     let items = ["", ".", "src/a.rs", "src/a.rs"];
     assert_eq!(overlap_lanes(&scopes_of(&items)), vec![0, 1, 2, 2]);
+}
+
+#[test]
+fn lanes_match_the_pairwise_rule_for_entries_without_a_slash() {
+    let items = [
+        "src/host/a.rs",
+        "src/host/b.rs",
+        "src/other.rs",
+        "src/host",
+        "lib/x/y/z.rs",
+        "lib/x",
+        "lib/xy.rs",
+        "docs/a.md",
+        "docs",
+        "tests/*/t.rs",
+        "tests/unit",
+    ];
+    let lanes = overlap_lanes(&scopes_of(&items));
+    assert_eq!(lanes, pairwise_lanes(&items));
+    // `src/host` may name a folder: its files and the other items below it share its lane.
+    assert_eq!(lanes[0], lanes[1]);
+    assert_eq!(lanes[0], lanes[3]);
+    assert_ne!(lanes[0], lanes[2]);
+    assert_eq!(lanes[4], lanes[5]);
+    // `lib/xy.rs` is not below `lib/x`: the text merely starts with it.
+    assert_ne!(lanes[5], lanes[6]);
+    assert_eq!(lanes[7], lanes[8]);
+    assert_eq!(lanes[9], lanes[10]);
 }
 
 /// The parsed `files` values of `items`, as the planner hands them to `overlap_lanes`.

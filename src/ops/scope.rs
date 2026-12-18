@@ -18,7 +18,8 @@ use crate::ops::config::OpsConfig;
 /// How an entry of `files` names what it covers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Kind {
-    /// One file, such as `src/shader.c`.
+    /// One file, such as `src/shader.c`. It also covers what lies below it, since it may name a
+    /// folder (from v1.8.1).
     Path,
     /// A folder, ending in `/`, and everything below it.
     Folder,
@@ -160,16 +161,23 @@ pub fn strip_line_suffix(text: &str) -> &str {
 
 /// Whether two entries overlap (`R-SCOPE-1`): they are equal, one lies under a folder named by the
 /// other, or one can match the other. Two patterns overlap unless their fixed parts differ, so an
-/// unclear case counts as an overlap.
+/// unclear case counts as an overlap. From v1.8.1 an entry without a trailing / also covers what
+/// lies below it, since it may name a folder (GitHub issue 14).
 #[must_use]
 pub fn entries_overlap(a: &ScopeEntry, b: &ScopeEntry) -> bool {
     match (a.kind, b.kind) {
-        (Kind::Path, Kind::Path) => a.text == b.text,
-        (Kind::Path, Kind::Folder) => a.text.starts_with(&b.text),
-        (Kind::Folder, Kind::Path) => b.text.starts_with(&a.text),
+        (Kind::Path, Kind::Path) => {
+            a.text == b.text || lies_below(&a.text, &b.text) || lies_below(&b.text, &a.text)
+        }
+        (Kind::Path, Kind::Folder) => a.text.starts_with(&b.text) || lies_below(&b.text, &a.text),
+        (Kind::Folder, Kind::Path) => b.text.starts_with(&a.text) || lies_below(&a.text, &b.text),
         (Kind::Folder, Kind::Folder) => related(&a.text, &b.text),
-        (Kind::Path, Kind::Pattern) => glob_matches(&b.text, &a.text),
-        (Kind::Pattern, Kind::Path) => glob_matches(&a.text, &b.text),
+        (Kind::Path, Kind::Pattern) => {
+            glob_matches(&b.text, &a.text) || pattern_reaches_below(&b.text, &a.text)
+        }
+        (Kind::Pattern, Kind::Path) => {
+            glob_matches(&a.text, &b.text) || pattern_reaches_below(&a.text, &b.text)
+        }
         (Kind::Folder, Kind::Pattern) => related(&a.text, b.fixed()),
         (Kind::Pattern, Kind::Folder) => related(a.fixed(), &b.text),
         (Kind::Pattern, Kind::Pattern) => related(a.fixed(), b.fixed()),
@@ -191,8 +199,18 @@ pub fn path_in_scope(entries: &[ScopeEntry], path: &str) -> bool {
         return false;
     }
     match ScopeEntry::file(path) {
-        Some(file) => entries.iter().any(|entry| entries_overlap(entry, &file)),
+        Some(file) => entries.iter().any(|entry| covers(entry, &file)),
         None => false,
+    }
+}
+
+/// Whether the entry `entry` covers the changed file `file` (R-SCOPE-2): a file never names a
+/// folder, so it can lie below an entry but never covers one.
+fn covers(entry: &ScopeEntry, file: &ScopeEntry) -> bool {
+    match entry.kind {
+        Kind::Path => entry.text == file.text || lies_below(&file.text, &entry.text),
+        Kind::Folder => file.text.starts_with(&entry.text),
+        Kind::Pattern => glob_matches(&entry.text, &file.text),
     }
 }
 
@@ -212,9 +230,10 @@ pub fn same_path(a: &str, b: &str) -> bool {
 /// appearance; an item without files is a lane of its own.
 ///
 /// The result is the one a comparison of every pair of items gives (see [`scopes_overlap`]), found
-/// faster: two single files overlap only when they are equal, so each is looked up by its text, and
-/// only folders and patterns are compared with the entries before them. A wave of thousands of
-/// tasks with files under one folder therefore costs about one lookup per file (T-182).
+/// faster: two single files overlap only when they are equal or one lies below the other, so each
+/// is looked up by its text, and only folders and patterns are compared with the entries before
+/// them. A wave of thousands of tasks with files under one folder therefore costs about one lookup
+/// per file (T-182).
 #[must_use]
 pub fn overlap_lanes(scopes: &[Vec<ScopeEntry>]) -> Vec<usize> {
     let mut parent: Vec<usize> = (0..scopes.len()).collect();
@@ -246,6 +265,18 @@ pub fn overlap_lanes(scopes: &[Vec<ScopeEntry>]) -> Vec<usize> {
                 wide.push((item, entry));
             }
             seen.push((item, entry));
+        }
+    }
+    // A single file also covers what lies below it (GitHub issue 14): join each single file with the
+    // item that names a folder above it without the trailing /. Items that name the same text are
+    // already joined, so the first owner stands for all of them.
+    for (item, list) in scopes.iter().enumerate() {
+        for entry in list.iter().filter(|entry| entry.is_single_file()) {
+            for (cut, _) in entry.text.match_indices('/') {
+                if let Some(&owner) = first_owner.get(&entry.text[..cut]) {
+                    union_items(&mut parent, item, owner);
+                }
+            }
         }
     }
     // The lane number of each root, given when the root is first met (`usize::MAX` until then).
@@ -286,6 +317,12 @@ fn related(x: &str, y: &str) -> bool {
     x.starts_with(y) || y.starts_with(x)
 }
 
+/// Whether `path` lies below `folder`: it starts with `folder` and the next character is `/`.
+fn lies_below(path: &str, folder: &str) -> bool {
+    path.strip_prefix(folder)
+        .is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Whether `pattern` matches the whole of `path`: `*` matches any characters except `/`, and a
 /// `**` part matches any number of folders (`docs/format.md` §19).
 fn glob_matches(pattern: &str, path: &str) -> bool {
@@ -308,6 +345,27 @@ fn segments_match(pattern: &[&str], names: &[&str]) -> bool {
             }
             None => false,
         },
+    }
+}
+
+/// Whether `pattern` can match a path below `folder`: a path that starts with the whole of `folder`
+/// and goes on. An entry without a trailing `/` may name a folder (from v1.8.1).
+fn pattern_reaches_below(pattern: &str, folder: &str) -> bool {
+    let parts: Vec<&str> = pattern.split('/').collect();
+    let names: Vec<&str> = folder.split('/').collect();
+    reaches_below(&parts, &names)
+}
+
+/// The recursion of [`pattern_reaches_below`]: `pattern` has to match the parts of `names` one by
+/// one, and once the folder is used up, any part left of the pattern reaches below it.
+fn reaches_below(pattern: &[&str], names: &[&str]) -> bool {
+    match (pattern.split_first(), names.split_first()) {
+        (Some((&"**", _)), _) => true,
+        (None, _) => false,
+        (Some(_), None) => true,
+        (Some((part, rest)), Some((name, names_rest))) => {
+            wildcard_matches(part, name) && reaches_below(rest, names_rest)
+        }
     }
 }
 

@@ -144,6 +144,31 @@ fn a_commit_inside_the_files_finishes_the_task() {
 }
 
 #[test]
+fn a_folder_written_without_a_slash_covers_its_files() {
+    // GitHub issue 14: `files` names a folder without the trailing slash, so a commit there is inside.
+    let p = project("1", Some("crates/example/src/host"));
+    repo_with_first_commit(&p);
+    write(
+        &p.work,
+        "crates/example/src/host/construction.rs",
+        "pub fn construction() {}\n",
+    );
+    commit(
+        &p.work,
+        &["crates/example/src/host/construction.rs"],
+        "T-001: work",
+    );
+
+    let out = done(&p, &["--commit", "HEAD"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(read_text(&p.todo).contains("- status: done\n"));
+}
+
+#[test]
 fn a_commit_outside_the_files_refuses_done_and_names_the_file() {
     let p = project("1", Some("src/"));
     repo_with_first_commit(&p);
