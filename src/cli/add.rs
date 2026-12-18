@@ -7,7 +7,7 @@ use std::path::Path;
 use clap::Args as ClapArgs;
 use serde::{Deserialize, Serialize};
 
-use crate::cli::set::warn_verify_line;
+use crate::cli::set::{warn_files_folders, warn_verify_line};
 use crate::cli::{CommandKind, CommandMeta, Context, resolve_opt_text_arg, resolve_text_arg};
 use crate::doc::{
     Document, EntryKind, LineEdit, Status, TaskChangeIntent, TaskId, sanitize_trimmed_value,
@@ -318,6 +318,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
     if verify_val.is_some() {
         warn_verify_line(out, &res.found.path, &cfg, &res.value.1);
+    }
+    if files_val.is_some() {
+        warn_files_folders(out, &res.found.path, &res.value.1);
     }
     if out.is_json() {
         out.emit_json_ok(META.name, &res.value.1);
@@ -739,6 +742,7 @@ fn run_batch_from(
     // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
     for task in &res.added {
         warn_verify_line(out, &found.path, &cfg, task);
+        warn_files_folders(out, &found.path, task);
     }
     if out.is_json() {
         out.emit_json_ok(

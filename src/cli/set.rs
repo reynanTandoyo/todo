@@ -12,7 +12,9 @@ use crate::cli::{
 use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::commit_files::{resolve_commit, scope_of_commit};
-use crate::ops::scope::{check_done_commit, raw_entries};
+use crate::ops::scope::{
+    ScopeEntry, check_done_commit, outside_folder_reason, raw_entries, strip_line_suffix,
+};
 use crate::ops::verify_lint::verify_line_warnings;
 use crate::ops::{
     OpsConfig, SetChange, TaskJson, TaskOp, file_label, parse_doc_for_write, resolve_task_in_doc,
@@ -229,6 +231,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         });
     }
     changes.extend(parsed_unsets.iter().map(|k| SetChange::Unset(k)));
+    let files_written = changes.iter().any(|change| {
+        matches!(change, SetChange::Field(key, _) if key.trim().eq_ignore_ascii_case("files"))
+    });
 
     let cfg = ctx.load_config()?;
     let res = edit_one_task(
@@ -243,6 +248,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     // Before the result is printed: a `--json` envelope carries only the warnings recorded so far.
     if resolved_verify.is_some() {
         warn_verify_line(out, &res.found.path, &cfg, &res.task);
+    }
+    if files_written {
+        warn_files_folders(out, &res.found.path, &res.task);
     }
     report_task_ok(out, META.name, &res);
     Ok(())
@@ -274,6 +282,40 @@ pub(crate) fn warn_verify_line(out: &mut Output, todo_path: &Path, cfg: &OpsConf
         out.warn(format!("{}: verify: {warning}", task.id));
     }
     out.warn(format!("try it now: todo verify {}", task.id));
+}
+
+/// Warns about each entry of the task's `files` that names an existing folder without the trailing `/`
+/// (R-SCOPE-1, GitHub issue 14). A warning never changes the exit code, and the entry stays as written.
+pub(crate) fn warn_files_folders(out: &mut Output, todo_path: &Path, task: &TaskJson) {
+    let Some(files) = task.files.as_deref() else {
+        return;
+    };
+    let base = todo_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    for entry in folder_entries_without_slash(files, base) {
+        out.warn(format!(
+            "{}: files: \"{entry}\" is a folder; write it as \"{entry}/\"",
+            task.id
+        ));
+    }
+}
+
+/// The entries of `files` that name an existing folder below `base` without the trailing `/` (R-SCOPE-1,
+/// GitHub issue 14), as written. Patterns, entries that end in `/` or `\`, entries that are absolute or
+/// leave `base`, and entries with nothing left (such as `.`) are skipped.
+pub(crate) fn folder_entries_without_slash<'a>(files: &'a str, base: &Path) -> Vec<&'a str> {
+    raw_entries(files)
+        .filter(|entry| {
+            let path = strip_line_suffix(entry);
+            !path.contains('*')
+                && !path.ends_with(['/', '\\'])
+                && outside_folder_reason(entry).is_none()
+                && ScopeEntry::parse(entry).is_some()
+                && base.join(path).is_dir()
+        })
+        .collect()
 }
 
 /// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):
