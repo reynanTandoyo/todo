@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use clap::Args as ClapArgs;
+use serde_json::json;
 
 use crate::atomic::read_file_with_snapshot;
 use crate::cli::{
@@ -11,9 +12,11 @@ use crate::cli::{
 };
 use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
+use crate::lock::current_time;
 use crate::ops::commit_files::{resolve_commit, scope_of_commit};
 use crate::ops::scope::{
-    ScopeEntry, check_done_commit, outside_folder_reason, raw_entries, strip_line_suffix,
+    ScopeEntry, check_done_commit, declared_files, holders_of, holders_text, outside_folder_reason,
+    parse_files, raw_entries, strip_line_suffix, without_shared,
 };
 use crate::ops::verify_lint::verify_line_warnings;
 use crate::ops::{
@@ -26,7 +29,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "set",
     summary: "Edit fields or title of a task",
     kind: CommandKind::Write,
-    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
+    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. `--add-files <entries> --note <why>` adds entries to files, keeps the ones there and writes the note `files added: <entries> — <why>`; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6). For example `todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1`. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
     examples: &[
         "todo set T-012 --priority P0 --area cli --agent agent-1",
         "todo set T-012 --verify \"cargo test\" --steps @steps.txt --agent agent-1",
@@ -93,6 +96,14 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub files: Option<String>,
 
+    /// Add these entries to files (comma-separated), keeping the ones there; needs --note (R-SCOPE-6).
+    #[arg(long, value_name = "ENTRIES", conflicts_with = "files", requires = "note")]
+    pub add_files: Option<String>,
+
+    /// Why --add-files adds the entries; written as the note "files added: <entries> — <why>".
+    #[arg(long, value_name = "TEXT", requires = "add_files")]
+    pub note: Option<String>,
+
     /// New `read` field value: paths to look at but not change, separated by commas.
     #[arg(long, value_name = "TEXT")]
     pub read: Option<String>,
@@ -150,6 +161,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         || args.final_reason.is_some()
         || args.depends.is_some()
         || args.files.is_some()
+        || args.add_files.is_some()
         || args.read.is_some()
         || args.problem.is_some()
         || args.fix.is_some()
@@ -193,6 +205,42 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         None => None,
     };
 
+    // `--add-files` (R-SCOPE-6): the new `files` value and its note, written with the other changes.
+    let added = match args.add_files.as_deref() {
+        Some(add) => {
+            if parsed_unsets.iter().any(|key| key == "files") {
+                return Err(TodoError::new(
+                    ErrorCode::Usage,
+                    "--add-files cannot be combined with --unset files",
+                ));
+            }
+            let note = args.note.as_deref().unwrap_or_default().trim();
+            if note.is_empty() {
+                return Err(TodoError::new(
+                    ErrorCode::Usage,
+                    "--note cannot be empty for --add-files",
+                ));
+            }
+            match files_to_add(ctx, &args.task, add, note)? {
+                Some(added) => Some(added),
+                None => {
+                    let listed: Vec<&str> = raw_entries(add).collect();
+                    if out.is_json() {
+                        out.emit_json_ok(META.name, &json!({"task": args.task, "added": []}));
+                    } else {
+                        out.write_line(&format!(
+                            "{}: files already list {}; nothing written",
+                            args.task,
+                            listed.join(", ")
+                        ));
+                    }
+                    return Ok(());
+                }
+            }
+        }
+        None => None,
+    };
+
     // Same order as before: named options, then `--field` pairs, then `--unset`.
     let mut changes: Vec<SetChange<'_>> = Vec::new();
     if let Some(ref title) = resolved_title {
@@ -222,6 +270,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         if let Some(value) = value {
             changes.push(SetChange::Field(key, value));
         }
+    }
+    if let Some((value, note_text)) = &added {
+        changes.push(SetChange::Field("files", value));
+        changes.push(SetChange::Note(note_text));
     }
     for (key, value) in &parsed_fields {
         changes.push(if key == "title" {
@@ -339,6 +391,88 @@ fn checked_commit(ctx: &Context, task_input: &str, raw: &str) -> Result<String> 
     let scope = scope_of_commit(&found.path, &cfg.archive_file, Some(&commit))?;
     check_done_commit(task, &cfg, &scope, ctx.force, &id)?;
     Ok(commit)
+}
+
+/// The new `files` value and the note for `set --add-files` (R-SCOPE-6), or `None` when every entry of
+/// `add` is already listed. An entry that a task of another agent holds is refused with `FILES_BUSY`
+/// unless `--force` is given; with `--force` the note names the holders.
+fn files_to_add(
+    ctx: &Context,
+    task_input: &str,
+    add: &str,
+    note: &str,
+) -> Result<Option<(String, String)>> {
+    ctx.require_agent()?;
+    let (found, cfg) = ctx.load_config_with_found()?;
+    let bytes = read_file_with_snapshot(&found.path)?.bytes;
+    let doc = parse_doc_for_write(&bytes, &file_label(&found.path), &cfg)?;
+    let task = resolve_task_in_doc(&doc, task_input)?;
+    let id = cfg.id_config.format_id(task.id);
+
+    let existing: Vec<&str> = declared_files(task.files.as_deref())
+        .map(raw_entries)
+        .into_iter()
+        .flatten()
+        .collect();
+    // An entry is new when it differs from every entry listed, and from each entry kept before it.
+    let mut seen: Vec<ScopeEntry> = existing
+        .iter()
+        .copied()
+        .filter_map(ScopeEntry::parse)
+        .collect();
+    let mut kept: Vec<&str> = Vec::new();
+    for raw in raw_entries(add) {
+        let Some(entry) = ScopeEntry::parse(raw) else {
+            continue;
+        };
+        if seen.contains(&entry) {
+            continue;
+        }
+        seen.push(entry);
+        kept.push(raw);
+    }
+    if kept.is_empty() {
+        return Ok(None);
+    }
+
+    let kept_text = kept.join(", ");
+    let added = parse_files(&kept_text);
+    let holders = holders_of(
+        &doc,
+        &without_shared(added, &cfg.shared_files),
+        task.id,
+        ctx.agent.as_deref(),
+        current_time(),
+        &cfg,
+        &cfg.shared_files,
+    );
+    let ids: Vec<String> = holders
+        .iter()
+        .map(|t| cfg.id_config.format_id(t.id))
+        .collect();
+    let suffix = if ids.is_empty() {
+        String::new()
+    } else if ctx.force {
+        format!(" (forced: files held by {})", ids.join(", "))
+    } else {
+        return Err(TodoError::new(
+            ErrorCode::FilesBusy,
+            format!(
+                "task {id} cannot add {kept_text}: {} holds it; pass --force to add it anyway",
+                holders_text(&holders, &cfg)
+            ),
+        )
+        .with_task(id)
+        .with_detail("files_busy", json!(ids)));
+    };
+
+    let value = if existing.is_empty() {
+        kept_text.clone()
+    } else {
+        format!("{}, {kept_text}", existing.join(", "))
+    };
+    let note_text = format!("files added: {kept_text} \u{2014} {}{suffix}", note.trim());
+    Ok(Some((value, note_text)))
 }
 
 fn parse_field_pairs(raw: &[String]) -> Result<Vec<(String, String)>> {

@@ -46,6 +46,8 @@ pub enum SetChange<'a> {
     Field(&'a str, &'a str),
     /// Remove a field.
     Unset(&'a str),
+    /// Add a note in the same write (from v1.9: set --add-files, R-SCOPE-6).
+    Note(&'a str),
 }
 
 /// What `done` did about the task's `verify` command (`R-VERIFY-1`), recorded with the done change.
@@ -338,7 +340,7 @@ fn refuse_counted_fields(changes: &[SetChange<'_>], id_str: &str) -> Result<()> 
     for change in changes {
         let key = match *change {
             SetChange::Field(key, _) | SetChange::Unset(key) => key,
-            SetChange::Title(_) => continue,
+            SetChange::Title(_) | SetChange::Note(_) => continue,
         };
         let key = key.trim();
         if key.eq_ignore_ascii_case("attempts") || key.eq_ignore_ascii_case("verified") {
@@ -631,6 +633,7 @@ impl TaskOp<'_> {
                     }
                     SetChange::Field(k, v) => builder.set_field(k, v),
                     SetChange::Unset(k) => builder.unset_field(k),
+                    SetChange::Note(text) => builder.add_note(&date, agent, text),
                 }
             }
         }
