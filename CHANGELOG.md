@@ -4,6 +4,31 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.8.1] - 2026-12-18
+
+GitHub issue 14. The file format stays version 3.
+
+### Fixed
+
+- A `files` entry written without the trailing `/` now covers what lies below it, since it may name
+  a folder: with `files: src/host`, `done --commit` (and so `phase land`) accepts a commit that
+  changed `src/host/a.rs`, and `claim`, `next` and `waves` treat `src/host` and `src/host/a.rs`
+  (or `src/host/`, or `src/host/*.rs`) as sharing files. Nothing on disk is read for this, and a
+  changed file never covers an entry (`R-SCOPE-1`, `R-SCOPE-2`, GitHub issue 14).
+
+### Added
+
+- `add`, `set` (when it writes `files`) and `check` warn about a `files` entry that names an existing
+  folder without the trailing `/`: `T-005: files: "src/host" is a folder; write it as "src/host/"`.
+  The entry is kept as written and the exit code does not change; with `--json` the warning is in
+  the envelope's `warnings` (`R-SCOPE-1`, GitHub issue 14).
+
+### Changed
+
+- A path entry now also overlaps a pattern that can match something below it, so
+  `tests/**/fixture_*.md` and `tests/x/other.md` share files, because `other.md` could be a folder.
+  This errs towards overlap, as `files` always has.
+
 ## [1.8.0] - 2026-12-17
 
 GitHub issues 11 to 13. The file format stays version 3.

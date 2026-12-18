@@ -2861,13 +2861,15 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-17, phase-T-318-claude): done — set warns about the verify line before it prints the result, so set --json carries the warnings in its envelope (the same order as add); a test in tests/cmd_set_verify_warning.rs checks the JSON; cargo fmt and clippy pass, the test runs in TEST
 
 ### T-319 · GitHub issue 14: a folder in files covers its files with or without a trailing slash
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: A files entry written without the trailing slash covers the files below it in every check, so done --commit and phase land accept a commit there, and add, set and check say when such an entry names a folder.
 - why: GitHub issue 14, filed against todo 1.8.0
 - summary: Workers wrote a folder in their task's file list without the closing slash, and finishing the task was refused three times in one batch. todo now reads such an entry as a folder wherever it compares files, and warns when one is written.
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, claude-main): done — issue 14 fixed: a folder written in files without the closing slash now covers the files inside it in every check, and add, set and check say how to write it
 
 ### T-320 · An entry in files without a trailing slash covers what lies below it, in every comparison (issue 14)
 - status: done
