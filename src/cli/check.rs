@@ -382,7 +382,8 @@ pub(crate) fn check_tasks(
 }
 
 /// Warns about each `files` entry that is absolute or leaves the folder of `TODO.md`, or that names an
-/// existing folder without the trailing `/` (GitHub issue 14; unfinished tasks only) (`R-SCOPE-1`,
+/// existing folder without the trailing `/` (GitHub issue 14), or that is a remark, not a path (GitHub
+/// issue 15; unfinished tasks only) (`R-SCOPE-1`,
 /// `docs/format.md` §19). A warning only: it never changes the exit code (`R-CHECK-1`).
 fn warn_files_entries(doc: &Document, todo_path: &Path, label: &str, out: &mut Output) {
     let base = todo_path
@@ -408,6 +409,12 @@ fn warn_files_entries(doc: &Document, todo_path: &Path, label: &str, out: &mut O
         for entry in crate::cli::set::folder_entries_without_slash(files, base) {
             out.warn(format!(
                 "{label}:{}: {id_str}: files: \"{entry}\" is a folder; write it as \"{entry}/\"",
+                task.heading_line + 1
+            ));
+        }
+        for (entry, path) in crate::cli::set::remark_entries(files, base) {
+            out.warn(format!(
+                "{label}:{}: {id_str}: files: \"{entry}\" is not a path; write it as \"{path}\"",
                 task.heading_line + 1
             ));
         }

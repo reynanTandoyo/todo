@@ -1,5 +1,6 @@
-//! CLI tests for the warning about a `files` entry that names a folder without the trailing `/`, from
-//! `add` and `set` (R-SCOPE-1, GitHub issue 14). A warning never changes an exit code.
+//! CLI tests for the warnings about a `files` entry that names a folder without the trailing `/` (GitHub
+//! issue 14) or is a remark, not a path (GitHub issue 15), from `add`, `set` and `check` (R-SCOPE-1). A
+//! warning never changes an exit code.
 
 mod common;
 
@@ -172,4 +173,146 @@ fn add_json_carries_the_warning() {
         .collect::<Vec<_>>()
         .join("\n");
     assert!(joined.contains("is a folder"), "{envelope}");
+}
+
+#[test]
+fn set_files_warns_about_a_remark_entry() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &body());
+    let out = run_todo(
+        &home,
+        &work,
+        &[
+            "set",
+            "T-001",
+            "--agent",
+            "alice",
+            "--yes",
+            "--files",
+            "bindings.ts (generated), src/a.rs",
+        ],
+        &[("TODO_TEST_NOW", NOW)],
+    )
+    .expect("run todo");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    let stderr = stderr_text(&out);
+    assert!(
+        stderr.contains(
+            "T-001: files: \"bindings.ts (generated)\" is not a path; write it as \"bindings.ts\""
+        ),
+        "{stderr}"
+    );
+    assert!(!stderr.contains("\"src/a.rs\""), "{stderr}");
+    assert!(read_text(&todo_file).contains("- files: bindings.ts (generated), src/a.rs"));
+}
+
+#[test]
+fn a_path_that_exists_with_brackets_is_not_a_remark() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_proj(&tmp, &body());
+    std::fs::write(work.join("notes (old)"), "kept\n").expect("create notes (old)");
+    let out = run_todo(
+        &home,
+        &work,
+        &[
+            "set",
+            "T-001",
+            "--agent",
+            "alice",
+            "--yes",
+            "--files",
+            "notes (old)",
+        ],
+        &[("TODO_TEST_NOW", NOW)],
+    )
+    .expect("run todo");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(
+        !stderr_text(&out).contains("is not a path"),
+        "{}",
+        stderr_text(&out)
+    );
+}
+
+#[test]
+fn add_files_warns_about_a_remark_entry() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_proj(&tmp, &body());
+    let out = run_todo(
+        &home,
+        &work,
+        &[
+            "add",
+            "--title",
+            "Second task",
+            "--priority",
+            "P1",
+            "--difficulty",
+            "1",
+            "--agent",
+            "alice",
+            "--files",
+            "bindings.ts (generated)",
+        ],
+        &[("TODO_TEST_NOW", NOW)],
+    )
+    .expect("run todo");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    assert!(
+        stderr_text(&out).contains(
+            "T-002: files: \"bindings.ts (generated)\" is not a path; write it as \"bindings.ts\""
+        ),
+        "{}",
+        stderr_text(&out)
+    );
+}
+
+#[test]
+fn check_warns_about_a_remark_entry_in_files() {
+    let tmp = TempDir::new().unwrap();
+    let text = format!("{}- files: bindings.ts (generated)\n", body());
+    let (home, work, _) = setup_proj(&tmp, &text);
+    let out = run_todo(&home, &work, &["check"], &[]).expect("run todo");
+    // A warning does not change the exit code.
+    assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
+    assert!(
+        stderr_text(&out).contains(
+            "T-001: files: \"bindings.ts (generated)\" is not a path; write it as \"bindings.ts\""
+        ),
+        "{}",
+        stderr_text(&out)
+    );
+}
+
+#[test]
+fn add_files_with_field_files_is_a_usage_error() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &body());
+    let before = read_text(&todo_file);
+    let out = run_todo(
+        &home,
+        &work,
+        &[
+            "set",
+            "T-001",
+            "--agent",
+            "alice",
+            "--yes",
+            "--add-files",
+            "src/a.rs",
+            "--note",
+            "x",
+            "--field",
+            "files=src/b.rs",
+        ],
+        &[("TODO_TEST_NOW", NOW)],
+    )
+    .expect("run todo");
+    assert_eq!(out.status.code(), Some(2), "{}", stderr_text(&out));
+    assert!(
+        stderr_text(&out).contains("--add-files cannot be combined with --field files=..."),
+        "{}",
+        stderr_text(&out)
+    );
+    assert_eq!(read_text(&todo_file), before);
 }

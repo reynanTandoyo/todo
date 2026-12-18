@@ -214,6 +214,15 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                     "--add-files cannot be combined with --unset files",
                 ));
             }
+            if parsed_fields
+                .iter()
+                .any(|(key, _)| key.trim().eq_ignore_ascii_case("files"))
+            {
+                return Err(TodoError::new(
+                    ErrorCode::Usage,
+                    "--add-files cannot be combined with --field files=...",
+                ));
+            }
             let note = args.note.as_deref().unwrap_or_default().trim();
             if note.is_empty() {
                 return Err(TodoError::new(
@@ -337,7 +346,8 @@ pub(crate) fn warn_verify_line(out: &mut Output, todo_path: &Path, cfg: &OpsConf
 }
 
 /// Warns about each entry of the task's `files` that names an existing folder without the trailing `/`
-/// (R-SCOPE-1, GitHub issue 14). A warning never changes the exit code, and the entry stays as written.
+/// (R-SCOPE-1, GitHub issue 14), and about each entry that is a remark, not a path. A warning never
+/// changes the exit code, and the entry stays as written.
 pub(crate) fn warn_files_folders(out: &mut Output, todo_path: &Path, task: &TaskJson) {
     let Some(files) = task.files.as_deref() else {
         return;
@@ -349,6 +359,12 @@ pub(crate) fn warn_files_folders(out: &mut Output, todo_path: &Path, task: &Task
     for entry in folder_entries_without_slash(files, base) {
         out.warn(format!(
             "{}: files: \"{entry}\" is a folder; write it as \"{entry}/\"",
+            task.id
+        ));
+    }
+    for (entry, path) in remark_entries(files, base) {
+        out.warn(format!(
+            "{}: files: \"{entry}\" is not a path; write it as \"{path}\"",
             task.id
         ));
     }
@@ -368,6 +384,23 @@ pub(crate) fn folder_entries_without_slash<'a>(files: &'a str, base: &Path) -> V
                 && base.join(path).is_dir()
         })
         .collect()
+}
+
+/// The entries of `files` that are a remark, not a path (R-SCOPE-1, GitHub issue 15): each ends in `)`,
+/// holds ` (`, and nothing by that name exists below `base`. Returns each entry with the text before its
+/// last ` (`, trimmed.
+pub(crate) fn remark_entries<'a>(files: &'a str, base: &Path) -> Vec<(&'a str, &'a str)> {
+    let mut remarks = Vec::new();
+    for entry in raw_entries(files) {
+        if entry.ends_with(')')
+            && let Some((path, _)) = entry.rsplit_once(" (")
+            && !base.join(entry).exists()
+            && !path.trim().is_empty()
+        {
+            remarks.push((entry, path.trim()));
+        }
+    }
+    remarks
 }
 
 /// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):
