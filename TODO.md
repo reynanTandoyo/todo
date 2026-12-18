@@ -2994,6 +2994,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo.toml accepts verify_jobs (at least 1, default 1) and shared_files (a list of files entries inside the project), and reports a bad value with its line.
 - verify: cargo test --all-features --test config_toml
+- verified: 2026-12-18
 - commit: f9f120e8deffd0d39612f1f81eb8433de2299a3e
 - reqs: R-CFG-2,R-VERIFY-9,R-SCOPE-5
 - by: Reynan Henry Tandoyo
@@ -3027,6 +3028,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: verify --wave and --retry-given-back run a command shared by several tasks once, record the result on each task, copy the log to each task, print one line per run with its seconds, and --json carries runs.
 - verify: cargo test --all-features --test cmd_verify_groups --test cmd_verify --test cmd_given_back --test cmd_manual_verify
+- verified: 2026-12-18
 - commit: 4327e257a69b1f602e9a0a1827ced83ea6f8d42b
 - reqs: R-VERIFY-9
 - by: Reynan Henry Tandoyo
@@ -3059,6 +3061,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   12. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: With --jobs 2 or verify_jobs = 2 two commands run at the same time and each result is written when its run ends; the summary stays in file order; --jobs 0 is a usage error.
 - verify: cargo test --all-features --test cmd_verify_jobs --test cmd_verify_groups
+- verified: 2026-12-18
 - commit: f3d840b0b115a5b6508af3270ffe6cfadc318910
 - reqs: R-VERIFY-9
 - by: Reynan Henry Tandoyo
@@ -3093,6 +3096,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: With shared_files set, a claim that overlaps another agent's task only on shared entries succeeds with the note claimed beside <ID> (shared files), a real overlap is still refused, and waves puts such tasks in separate lanes.
 - verify: cargo test --all-features --test cmd_shared_files --test cmd_scope --test ops_scope --test cmd_waves
+- verified: 2026-12-18
 - commit: 623e88da015428c69420ca65a1a3614351d93f3f
 - reqs: R-SCOPE-5,R-SCOPE-1
 - by: Reynan Henry Tandoyo
@@ -3129,6 +3133,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   16. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --add-files with --note appends new entries and writes the note in one write; an entry another agent holds is refused with FILES_BUSY unless --force; --note is required; entries already listed write nothing.
 - verify: cargo test --all-features --test cmd_set_add_files --test cmd_set_verify_warning --test cmd_files_folder_warning
+- verified: 2026-12-18
 - commit: b09afa02aec43fa40b45756f28545bcb2f4d8735
 - reqs: R-SCOPE-6,R-WRITE-8
 - by: Reynan Henry Tandoyo
@@ -3157,6 +3162,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: add, set and check warn about an entry that ends in a bracketed remark and does not exist, naming the path to write instead; the entry stays as written and the exit code does not change.
 - verify: cargo test --all-features --test cmd_files_folder_warning
+- verified: 2026-12-18
 - commit: f3331b1e25f4377e8e13643201ddc4ab6ad99397
 - reqs: R-SCOPE-1,R-CHECK-1
 - by: Reynan Henry Tandoyo
@@ -3181,6 +3187,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo help worker names set --add-files in at most 10 lines, and todo help planner names shared_files, the single run of a shared verify line and verify_jobs.
 - verify: cargo test --all-features --lib agents
+- verified: 2026-12-18
 - commit: b9b53fe07f3ad6bf4f547c932aeddc59ee656fa2
 - reqs: R-AGENT-1,R-SCOPE-5,R-SCOPE-6,R-VERIFY-9
 - by: Reynan Henry Tandoyo
