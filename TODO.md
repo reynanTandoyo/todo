@@ -2891,6 +2891,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done --commit accepts a commit that changed a file below an entry written without the trailing slash; such an entry overlaps the files, folders and patterns below it, and overlap_lanes still agrees with the pairwise rule.
 - verify: cargo test --all-features --test ops_scope --test cmd_done_scope
+- verified: 2026-12-18
 - commit: 4c7570433db4b4378fc6b7eab3db2388e03a2575
 - reqs: R-SCOPE-1,R-SCOPE-2
 - by: Reynan Henry Tandoyo
@@ -2921,6 +2922,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --files and add --files warn, before the result, about each entry that names an existing folder without the trailing slash, keep the entry as written and exit 0; add --json carries the warning in warnings.
 - verify: cargo test --all-features --test cmd_files_folder_warning
+- verified: 2026-12-18
 - commit: 73737026317f718186c7a93f589f200889da853e
 - reqs: R-SCOPE-1
 - by: Reynan Henry Tandoyo
@@ -2946,6 +2948,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo check warns about each files entry of an unfinished task that names an existing folder without the trailing slash, and its exit code stays 0.
 - verify: cargo test --all-features --test cmd_check
+- verified: 2026-12-18
 - commit: aa987e96fdc6891367248238d89108c916b0b6ed
 - reqs: R-SCOPE-1,R-CHECK-1
 - by: Reynan Henry Tandoyo
