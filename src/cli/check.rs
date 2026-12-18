@@ -184,8 +184,8 @@ pub(crate) fn collect_problems(
             // 3b. `by` names against `.mailmap` (warnings only; R-WRITE-16).
             warn_unmapped_by(&doc, &found.path, &label, out);
 
-            // 3c. `files` entries that leave the folder of TODO.md (warnings only; R-SCOPE-1).
-            warn_files_entries(&doc, &label, out);
+            // 3c. `files` entries that leave the folder of TODO.md, or name a folder without the trailing / (warnings only; R-SCOPE-1).
+            warn_files_entries(&doc, &found.path, &label, out);
 
             // 3d. Done tasks whose `verify` command has not passed yet (warnings only; R-VERIFY-2).
             warn_unverified_done(&doc, &cfg, &label, out);
@@ -381,9 +381,14 @@ pub(crate) fn check_tasks(
     }
 }
 
-/// Warns about each `files` entry that is absolute or leaves the folder of `TODO.md` (`R-SCOPE-1`,
+/// Warns about each `files` entry that is absolute or leaves the folder of `TODO.md`, or that names an
+/// existing folder without the trailing `/` (GitHub issue 14; unfinished tasks only) (`R-SCOPE-1`,
 /// `docs/format.md` §19). A warning only: it never changes the exit code (`R-CHECK-1`).
-fn warn_files_entries(doc: &Document, label: &str, out: &mut Output) {
+fn warn_files_entries(doc: &Document, todo_path: &Path, label: &str, out: &mut Output) {
+    let base = todo_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
     for task in &doc.tasks {
         let Some(files) = task.files.as_deref() else {
             continue;
@@ -396,6 +401,15 @@ fn warn_files_entries(doc: &Document, label: &str, out: &mut Output) {
                     task.heading_line + 1
                 ));
             }
+        }
+        if matches!(task.status, Status::Done | Status::Dropped) {
+            continue;
+        }
+        for entry in crate::cli::set::folder_entries_without_slash(files, base) {
+            out.warn(format!(
+                "{label}:{}: {id_str}: files: \"{entry}\" is a folder; write it as \"{entry}/\"",
+                task.heading_line + 1
+            ));
         }
     }
 }

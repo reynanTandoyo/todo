@@ -359,3 +359,70 @@ fn check_warns_about_a_node_script_that_is_not_there_without_failing() {
         "{err}"
     );
 }
+
+#[test]
+fn check_warns_about_a_files_folder_without_a_slash() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::create_dir_all(dir.path().join("src/host")).expect("host folder");
+    fs::write(
+        dir.path().join("TODO.md"),
+        "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 1 -->
+# Folder entries
+
+## Tasks
+
+### T-001 · Open task names a folder without a slash
+- status: open
+- owner: —
+- priority: P1
+- files: src/host, src/a.rs
+
+### T-002 · Done task names a folder without a slash
+- status: done
+- owner: —
+- priority: P1
+- files: src/host
+",
+    )
+    .expect("write TODO.md");
+
+    let out = run_in(dir.path(), &["check"]);
+    let err = stderr_text(&out);
+    // A warning does not change the exit code: the file is otherwise clean, so it exits 0.
+    assert_eq!(out.status.code(), Some(0), "stderr: {err}");
+    assert!(
+        err.contains("T-001: files: \"src/host\" is a folder; write it as \"src/host/\""),
+        "{err}"
+    );
+    assert!(!err.contains("T-002: files:"), "{err}");
+}
+
+#[test]
+fn check_is_quiet_for_a_files_folder_with_a_slash() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::create_dir_all(dir.path().join("src/host")).expect("host folder");
+    fs::write(
+        dir.path().join("TODO.md"),
+        "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 1 -->
+# Folder entries
+
+## Tasks
+
+### T-001 · Open task names a folder with a slash
+- status: open
+- owner: —
+- priority: P1
+- files: src/host/
+",
+    )
+    .expect("write TODO.md");
+
+    let out = run_in(dir.path(), &["check"]);
+    let err = stderr_text(&out);
+    assert_eq!(out.status.code(), Some(0), "stderr: {err}");
+    assert!(!err.contains("is a folder"), "{err}");
+}
