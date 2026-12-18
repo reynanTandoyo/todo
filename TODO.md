@@ -2959,22 +2959,26 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, phase-T-322-claude): done — check warns about a files entry that names an existing folder without the trailing slash, for unfinished tasks; tests added in tests/cmd_check.rs; run in TEST
 
 ### T-323 · GitHub issue 16: a wave runs each distinct check once, several at once, and says how long each took
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: verify --wave and verify --retry-given-back run a command that several tasks share only once, can run several commands at once with --jobs or verify_jobs, and print the time of every run, so the start of TEST no longer spends 25 minutes on repeated checks.
 - why: GitHub issue 16, filed against todo 1.8.0
 - summary: At the start of the test step, twenty task checks ran one after another for about 25 minutes, many of them the same command. Each distinct check now runs once, several can run at the same time, and each run says how long it took.
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, claude-main): done — issue 16 fixed: a wave runs each distinct check once, can run several at once, and says how long each run took
 
 ### T-324 · GitHub issue 15: shared files keep no worker waiting, and a worker can add a file to its task
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: Files that many tasks change by one line can be named in shared_files so claims, next and waves ignore them, a task's agent can add a file to its files with set --add-files and a note unless another agent holds it, and a remark written in files is pointed out.
 - why: GitHub issue 15, filed against todo 1.8.0
 - summary: Parallel workers were stopped six times in one batch because several tasks touched the same registration file, and again when a worker had to change one neighbouring file. A project can now name such shared files, and a worker can add a file to its own task with a reason.
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, claude-main): done — issue 15 fixed: shared files keep no worker waiting, a worker can add a file to its task with a reason, and a remark in the file list is pointed out
 
 ### T-325 · todo.toml settings verify_jobs and shared_files (issues 15 and 16)
 - status: done

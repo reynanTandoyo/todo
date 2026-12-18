@@ -4,6 +4,35 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.9.0] - 2026-12-18
+
+GitHub issues 15 and 16. The file format stays version 3; `todo.toml` gets two settings.
+
+### Added
+
+- `verify --wave` and `verify --retry-given-back` run each distinct `verify` command once and count its
+  result for every task that has it; each task still gets its own write, and the log is copied to each
+  task's log file (`R-VERIFY-9`, GitHub issue 16).
+- After each run they print the tasks, the result and the time, such as
+  `T-001, T-004: passed in 41.2 s`, and the summary says how many commands ran. `--json` adds `runs`
+  (`tasks`, `command`, `passed`, `seconds`) to `data`.
+- `verify --wave --jobs <N>`, or `verify_jobs` in `todo.toml` (default 1), runs up to N distinct commands
+  at the same time and writes each result as its run ends; the summary stays in file order.
+- `shared_files` in `todo.toml` names `files` entries, such as a registration file or a message catalog,
+  that never make two tasks share files in `claim`, `next`, `list`, `show`, `summary` and `waves`. A
+  claim that overlaps another agent's task only on them succeeds with the note
+  `claimed beside <ID> (shared files)` (`R-SCOPE-5`, GitHub issue 15).
+- `set <task> --add-files <entries> --note <why>` adds entries to a task's `files` and records the reason
+  in the same write. An entry that another agent's task holds is refused with `FILES_BUSY` unless
+  `--force` (`R-SCOPE-6`, GitHub issue 15).
+- `add`, `set` and `check` warn about a `files` entry that is a remark, not a path, such as
+  `bindings.ts (generated)`, and say what to write instead (`R-SCOPE-1`, GitHub issue 15).
+
+### Changed
+
+- The worker rules (`todo help worker`) name `set --add-files`; the planner rules name `shared_files`,
+  the single run of a shared `verify` line and `verify_jobs`.
+
 ## [1.8.1] - 2026-12-18
 
 GitHub issue 14. The file format stays version 3.
