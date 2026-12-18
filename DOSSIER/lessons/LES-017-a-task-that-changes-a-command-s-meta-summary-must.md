@@ -2,7 +2,7 @@
 # LES-017 · A task that changes a command's META.summary must list tests/snapshots/cli_basic
 
 - kind: lesson
-- status: draft
+- status: approved
 - created: 2026-12-17T12:13:54+01:00
 - author: reyna
 - via: reyna - claude opus 5.5
@@ -11,7 +11,10 @@
 - tags: snapshot,summary,planning
 - topic: planning
 - code: tests/snapshots/cli_basic__cli_overview_json.snap, src/cli
+- approved: 2026-12-18T22:13:09+01:00 by reyna
+- valid-from: 2026-12-18T22:13:09+01:00
 - history: 2026-12-17T12:13:54+01:00 reyna via reyna - claude opus 5.5: created
+- history: 2026-12-18T22:13:09+01:00 reyna via reyna - claude opus 5.5: approved
 
 ## Statement
 
