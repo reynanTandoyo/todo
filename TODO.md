@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.7.0 -->
+<!-- todo-tool: 1.8.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -2859,6 +2859,87 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-17, claude-main): added
 - note (2026-12-17, phase-T-318-claude): verify deferred
 - note (2026-12-17, phase-T-318-claude): done — set warns about the verify line before it prints the result, so set --json carries the warnings in its envelope (the same order as add); a test in tests/cmd_set_verify_warning.rs checks the JSON; cargo fmt and clippy pass, the test runs in TEST
+
+### T-319 · GitHub issue 14: a folder in files covers its files with or without a trailing slash
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: A files entry written without the trailing slash covers the files below it in every check, so done --commit and phase land accept a commit there, and add, set and check say when such an entry names a folder.
+- why: GitHub issue 14, filed against todo 1.8.0
+- summary: Workers wrote a folder in their task's file list without the closing slash, and finishing the task was refused three times in one batch. todo now reads such an entry as a folder wherever it compares files, and warns when one is written.
+- note (2026-12-18, claude-main): added
+
+### T-320 · An entry in files without a trailing slash covers what lies below it, in every comparison (issue 14)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-319
+- why: GitHub issue 14: done --commit refused a commit under crates/example/src/host because the entry was written without the trailing slash
+- summary: A task that lists a folder without the closing slash may now change the files inside it, and two tasks that name the folder and a file inside it no longer run at the same time.
+- files: src/ops/scope.rs, tests/ops_scope.rs, tests/cmd_done_scope.rs
+- read: src/ops/scope.rs, tests/ops_scope.rs, tests/cmd_done_scope.rs, docs/requirements.md
+- steps:
+  1. In src/ops/scope.rs add, next to `related`: `/// Whether `path` lies below `folder`: it starts with `folder` and the next character is `/`.` and `fn lies_below(path: &str, folder: &str) -> bool { path.strip_prefix(folder).is_some_and(|rest| rest.starts_with('/')) }`.
+  2. In src/ops/scope.rs add, next to `glob_matches`: `fn pattern_reaches_below(pattern: &str, folder: &str) -> bool` (doc: whether `pattern` can match a path below `folder`). It splits both at `/` as `glob_matches` does and calls a new `fn reaches_below(pattern: &[&str], names: &[&str]) -> bool` with these arms, in this order: `(Some((&"**", _)), _) => true`; `(None, _) => false`; `(Some(_), None) => true`; `(Some((part, rest)), Some((name, names_rest))) => wildcard_matches(part, name) && reaches_below(rest, names_rest)`, matching on `(pattern.split_first(), names.split_first())`.
+  3. In `entries_overlap` change three pairs of arms, so that a single-file entry also covers what lies below it (GitHub issue 14): `(Kind::Path, Kind::Path) => a.text == b.text || lies_below(&a.text, &b.text) || lies_below(&b.text, &a.text)`; `(Kind::Path, Kind::Folder) => a.text.starts_with(&b.text) || lies_below(&b.text, &a.text)` and its mirror `(Kind::Folder, Kind::Path) => b.text.starts_with(&a.text) || lies_below(&a.text, &b.text)`; `(Kind::Path, Kind::Pattern) => glob_matches(&b.text, &a.text) || pattern_reaches_below(&b.text, &a.text)` and its mirror `(Kind::Pattern, Kind::Path) => glob_matches(&a.text, &b.text) || pattern_reaches_below(&a.text, &b.text)`. Leave the other arms as they are. Add to the doc comment of `entries_overlap`: `From v1.8.1 an entry without a trailing / also covers what lies below it, since it may name a folder (GitHub issue 14).` and to the doc of `Kind::Path`: `It also covers what lies below it, since it may name a folder (from v1.8.1).`
+  4. A changed file is only ever a file, so `path_in_scope` must not use the new arms in the other direction. Add `/// Whether the entry `entry` covers the changed file `file` (R-SCOPE-2): a file never names a folder, so it can lie below an entry but never covers one.` and `fn covers(entry: &ScopeEntry, file: &ScopeEntry) -> bool { match entry.kind { Kind::Path => entry.text == file.text || lies_below(&file.text, &entry.text), Kind::Folder => file.text.starts_with(&entry.text), Kind::Pattern => glob_matches(&entry.text, &file.text) } }`, and in `path_in_scope` replace `entries_overlap(entry, &file)` by `covers(entry, &file)`. `check_done_committed` calls `path_in_scope`, so it follows by itself.
+  5. In `overlap_lanes`, after the `for (item, list) in scopes.iter().enumerate()` loop and before the lane numbering, add a second pass, because two single files now also overlap when one lies below the other: `for (item, list) in scopes.iter().enumerate() { for entry in list.iter().filter(|entry| entry.is_single_file()) { for (cut, _) in entry.text.match_indices('/') { if let Some(&owner) = first_owner.get(&entry.text[..cut]) { union_items(&mut parent, item, owner); } } } }` with the comment `// A single file also covers what lies below it (GitHub issue 14): join each single file with the item that names a folder above it without the trailing /. Items that name the same text are already joined, so the first owner stands for all of them.` In the doc comment of `overlap_lanes` change `two single files overlap only when they are equal` to `two single files overlap only when they are equal or one lies below the other`.
+  6. In tests/ops_scope.rs add the test `an_entry_without_a_slash_covers_what_lies_below_it`: `overlaps` is true for ("src/host", "src/host/a.rs"), ("src/host/a.rs", "src/host"), ("src/host", "src/host/"), ("src/host", "src/host/deep/"), ("src/host", "src/host/*.rs"), ("src/host", "**/b.rs"), ("src/host", "src\\host\\a.rs"); false for ("src/host", "src/hostile.rs"), ("src/host", "src/hostile/a.rs"), ("src/host", "src/*.rs"), ("src/lib/mod.rs", "src/*.rs"), ("src/host", "src/*").
+  7. In tests/ops_scope.rs add the test `a_changed_file_below_an_entry_without_a_slash_is_in_scope`: with `entries = parse_files("crates/example/src/host")`, `path_in_scope` is true for "crates/example/src/host/construction.rs", "crates\\example\\src\\host\\deep\\a.rs" and "crates/example/src/host", and false for "crates/example/src/hostile.rs" and "crates/example/src". Also `!path_in_scope(&parse_files("src/host/"), "src")` and `!path_in_scope(&parse_files("src/host/a.rs"), "src/host")`: a changed file never covers an entry.
+  8. In tests/ops_scope.rs add the test `lanes_match_the_pairwise_rule_for_entries_without_a_slash` with `items = ["src/host/a.rs", "src/host/b.rs", "src/other.rs", "src/host", "lib/x/y/z.rs", "lib/x", "lib/xy.rs", "docs/a.md", "docs", "tests/*/t.rs", "tests/unit"]`: `overlap_lanes(&scopes_of(&items))` equals `pairwise_lanes(&items)`, and with `lanes` that result: lanes[0] == lanes[1], lanes[0] == lanes[3], lanes[0] != lanes[2], lanes[4] == lanes[5], lanes[5] != lanes[6], lanes[7] == lanes[8], lanes[9] == lanes[10].
+  9. In tests/cmd_done_scope.rs add the test `a_folder_written_without_a_slash_covers_its_files` (GitHub issue 14), built like `a_commit_inside_the_files_finishes_the_task`: `project("1", Some("crates/example/src/host"))`, `repo_with_first_commit(&p)`, write `crates/example/src/host/construction.rs`, commit it as `T-001: work`; `done(&p, &["--commit", "HEAD"])` succeeds and TODO.md contains `- status: done\n`.
+  10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: done --commit accepts a commit that changed a file below an entry written without the trailing slash; such an entry overlaps the files, folders and patterns below it, and overlap_lanes still agrees with the pairwise rule.
+- verify: cargo test --all-features --test ops_scope --test cmd_done_scope
+- reqs: R-SCOPE-1,R-SCOPE-2
+- note (2026-12-18, claude-main): added
+
+### T-321 · add and set warn about a files entry that names a folder without the trailing slash (issue 14)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-319
+- why: GitHub issue 14: the workers had no hint that their entry was read as a single file
+- summary: When a task's file list names an existing folder without the closing slash, adding or changing the task now says how to write it.
+- files: src/cli/set.rs, src/cli/add.rs, tests/cmd_files_folder_warning.rs
+- read: src/cli/set.rs, src/cli/add.rs, tests/cmd_set_verify_warning.rs, docs/requirements.md
+- steps:
+  1. In src/cli/set.rs, next to `warn_verify_line`, add `pub(crate) fn folder_entries_without_slash<'a>(files: &'a str, base: &Path) -> Vec<&'a str>` with the doc `/// The entries of `files` that name an existing folder below `base` without the trailing `/` (R-SCOPE-1, GitHub issue 14), as written. Patterns, entries that end in `/` or `\`, entries that are absolute or leave `base`, and entries with nothing left (such as `.`) are skipped.` Body: `raw_entries(files).filter(|entry| { let path = strip_line_suffix(entry); !path.contains('*') && !path.ends_with(['/', '\\']) && outside_folder_reason(entry).is_none() && ScopeEntry::parse(entry).is_some() && base.join(path).is_dir() }).collect()`. Import `outside_folder_reason`, `strip_line_suffix` and `ScopeEntry` from `crate::ops::scope` (`raw_entries` is imported already).
+  2. In src/cli/set.rs add `pub(crate) fn warn_files_folders(out: &mut Output, todo_path: &Path, task: &TaskJson)` with the doc `/// Warns about each entry of the task's `files` that names an existing folder without the trailing `/` (R-SCOPE-1, GitHub issue 14). A warning never changes the exit code, and the entry stays as written.` Body: return when `task.files` is None; `base` is found exactly as in `warn_verify_line`; for each entry of `folder_entries_without_slash(files, base)` call `out.warn(format!("{}: files: \"{entry}\" is a folder; write it as \"{entry}/\"", task.id))`.
+  3. In `run` of src/cli/set.rs, before `edit_one_task` is called, compute `let files_written = changes.iter().any(|change| matches!(change, SetChange::Field(key, _) if key.trim().eq_ignore_ascii_case("files")));`. After the `if resolved_verify.is_some() { warn_verify_line(...) }` block and before `report_task_ok`, add `if files_written { warn_files_folders(out, &res.found.path, &res.task); }`.
+  4. In src/cli/add.rs import `warn_files_folders` next to `warn_verify_line`. In the single add, after the `if verify_val.is_some() { warn_verify_line(...) }` block and before the result is printed, add `if files_val.is_some() { warn_files_folders(out, &res.found.path, &res.value.1); }`. In `run_batch_from`, inside the `for task in &res.added` loop after `warn_verify_line(out, &found.path, &cfg, task);`, add `warn_files_folders(out, &found.path, task);`.
+  5. Create tests/cmd_files_folder_warning.rs with the header `//! CLI tests for the warning about a `files` entry that names a folder without the trailing `/`, from `add` and `set` (R-SCOPE-1, GitHub issue 14). A warning never changes an exit code.`, built like tests/cmd_set_verify_warning.rs (same `mod common;`, `setup_proj`, `run_todo`, `stderr_text`, `read_text`, `FIXTURE_MARKER`, `NOW` and the same `body(None)`). In each test create the folder `src/host` (with `std::fs::create_dir_all(work.join("src/host"))`) inside the project folder `work` before running todo.
+  6. Test `set_files_warns_about_a_folder_without_a_slash`: `set T-001 --agent alice --yes --files "src/host, src/a.rs"` exits 0, stderr contains `T-001: files: "src/host" is a folder; write it as "src/host/"`, stderr does not contain `"src/a.rs"`, and TODO.md contains `- files: src/host, src/a.rs` (kept as written).
+  7. Test `set_files_is_quiet_for_a_folder_with_a_slash_and_for_a_missing_path`: `--files "src/host/, src/new, src/*.rs"` exits 0 and stderr does not contain `is a folder`.
+  8. Test `set_without_files_does_not_warn`: first write the task with `- files: src/host` in its body (`body` plus the line), then `set T-001 --agent alice --yes --priority P2` exits 0 and stderr does not contain `is a folder`.
+  9. Test `add_files_warns_about_a_folder_without_a_slash`: `add --title "Second task" --agent alice --files "src/host"` exits 0 and stderr contains `files: "src/host" is a folder; write it as "src/host/"`.
+  10. Test `add_json_carries_the_warning`: `--json add --title "Second task" --agent alice --files "src/host"` exits 0, and the JSON on stdout (`common::parse_json`) has a `warnings` array whose joined text contains `is a folder`.
+  11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: set --files and add --files warn, before the result, about each entry that names an existing folder without the trailing slash, keep the entry as written and exit 0; add --json carries the warning in warnings.
+- verify: cargo test --all-features --test cmd_files_folder_warning
+- reqs: R-SCOPE-1
+- note (2026-12-18, claude-main): added
+
+### T-322 · check warns about a files entry that names a folder without the trailing slash (issue 14)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1
+- milestone: T-319
+- why: GitHub issue 14: entries already in TODO.md should be caught too, not only those written from now on
+- summary: The list check now points out unfinished tasks whose file list names a folder without the closing slash.
+- depends: T-321
+- files: src/cli/check.rs, tests/cmd_check.rs
+- read: src/cli/check.rs, src/cli/set.rs, tests/cmd_check.rs, docs/requirements.md
+- steps:
+  1. In src/cli/check.rs give `warn_files_entries` a new parameter `todo_path: &Path` (after `doc`) and pass `&found.path` where it is called in step 3c. Change the comment of step 3c to `// 3c. `files` entries that leave the folder of TODO.md, or name a folder without the trailing / (warnings only; R-SCOPE-1).`
+  2. In `warn_files_entries`, after the existing loop over `raw_entries(files)`, and only for a task whose status is not `Status::Done` or `Status::Dropped`: find `base` as `todo_path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."))`, and for each entry of `crate::cli::set::folder_entries_without_slash(files, base)` call `out.warn(format!("{label}:{}: {id_str}: files: \"{entry}\" is a folder; write it as \"{entry}/\"", task.heading_line + 1))`. Extend its doc comment with `, or that names an existing folder without the trailing / (GitHub issue 14; unfinished tasks only)`.
+  3. In tests/cmd_check.rs add the test `check_warns_about_a_files_folder_without_a_slash`: a fixture (built like the other tests there that check warnings) with two tasks, T-001 open with `- files: src/host, src/a.rs` and T-002 done with `- files: src/host`; create the folder `src/host` in the project folder; `todo check` exits 0 and stderr contains `T-001: files: "src/host" is a folder; write it as "src/host/"` and does not contain `T-002: files:`.
+  4. In tests/cmd_check.rs add the test `check_is_quiet_for_a_files_folder_with_a_slash`: T-001 open with `- files: src/host/`, folder `src/host` created; stderr does not contain `is a folder`.
+  5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: todo check warns about each files entry of an unfinished task that names an existing folder without the trailing slash, and its exit code stays 0.
+- verify: cargo test --all-features --test cmd_check
+- reqs: R-SCOPE-1,R-CHECK-1
+- note (2026-12-18, claude-main): added
 
 ## Questions
 
