@@ -7,8 +7,9 @@
 presets = ["rust"]
 
 # Branch that finished work must be merged into.
-# This repository integrates on dev; main moves only after CI on dev is green (DEC-062).
-target_branch = "dev"
+# This repository works on main only (from 2026-12-18). Local main tracks no upstream, so
+# phase land never pushes; the owner pushes after the Windows and WSL checks.
+target_branch = "main"
 
 # Commands for `phase run test` and `phase run build`. Set both before TEST and BUILD.
 # The checks of AGENTS.md, with the Linux clippy that CI also runs. The tests need

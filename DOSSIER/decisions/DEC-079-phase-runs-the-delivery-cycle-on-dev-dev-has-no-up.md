@@ -2,7 +2,7 @@
 # DEC-079 · phase runs the delivery cycle on dev; dev has no upstream, so phase never pushes
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-12-17T11:20:35+01:00
 - author: reyna
 - via: reyna - claude opus 5.5
@@ -12,8 +12,11 @@
 - topic: process,testing
 - revisit-if: phase gets a setting that turns off the push of phase land, or test-changed can pass cargo features
 - code: phase.toml, scripts/phase-live-check.ps1, AGENTS.md
+- valid-until: 2026-12-18T22:17:36+01:00
+- superseded-by: DEC-083
 - history: 2026-12-17T11:20:35+01:00 reyna via reyna - claude opus 5.5: created
 - history: 2026-12-17T11:20:35+01:00 reyna via reyna - claude opus 5.5: approved
+- history: 2026-12-18T22:17:36+01:00 reyna via reyna - claude opus 5.5: superseded — by DEC-083
 
 ## Decision
 

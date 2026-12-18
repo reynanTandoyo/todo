@@ -24,8 +24,8 @@
    (`T-002: line model with verified writes`).
 5. Then `todo done T-0xx --agent <your name> --commit HEAD --note "<what changed>"`.
 6. Never push. The owner decides when to push. This holds during a delivery cycle too, although
-   the phase block below says "push directly": `dev` tracks no upstream, so `phase land` never
-   pushes.
+   the phase block below says "push directly": this repository works on `main` only, and the
+   local `main` tracks no upstream, so `phase land` never pushes.
 
 While a delivery cycle runs (`phase status` shows a phase other than OFF or DONE), `phase` replaces
 steps 1, 4 and 5: the orchestrator follows `phase help orchestrator` and starts every worker with
