@@ -17,7 +17,9 @@ use crate::doc::{DependencyRef, Document, EntryKind, Status, Task, TaskId};
 use crate::find::fs_path;
 use crate::ops::config::OpsConfig;
 use crate::ops::read::{about_id, is_question, level_problem, milestone_holds_back};
-use crate::ops::scope::{ScopeEntry, overlap_lanes, parse_files, raw_entries, strip_line_suffix};
+use crate::ops::scope::{
+    ScopeEntry, overlap_lanes, parse_files, raw_entries, strip_line_suffix, without_shared,
+};
 
 /// One wave: the tasks that become ready in round `number`, grouped into lanes. Each lane lists its
 /// tasks in file order; the tasks of one lane must run one after another.
@@ -232,7 +234,7 @@ pub fn plan_waves<'a>(
                 nodes[i]
                     .files
                     .as_deref()
-                    .map(parse_files)
+                    .map(|files| without_shared(parse_files(files), &cfg.shared_files))
                     .unwrap_or_default()
             })
             .collect();

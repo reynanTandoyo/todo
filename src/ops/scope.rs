@@ -11,7 +11,7 @@ use std::collections::hash_map::Entry;
 use chrono::{DateTime, Duration, FixedOffset};
 use serde_json::json;
 
-use crate::doc::{Document, Status, Task, agent_names_equal};
+use crate::doc::{Document, Status, Task, TaskId, agent_names_equal};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::config::OpsConfig;
 
@@ -212,6 +212,32 @@ fn covers(entry: &ScopeEntry, file: &ScopeEntry) -> bool {
         Kind::Folder => file.text.starts_with(&entry.text),
         Kind::Pattern => glob_matches(&entry.text, &file.text),
     }
+}
+
+/// Whether the task entry `entry` lies within the shared entry `shared` (R-SCOPE-5): equal, below
+/// it, or a path its pattern matches.
+fn within_shared(entry: &ScopeEntry, shared: &ScopeEntry) -> bool {
+    if entry.text == shared.text {
+        return true;
+    }
+    match shared.kind {
+        Kind::Folder => entry.text.starts_with(&shared.text),
+        Kind::Path => lies_below(&entry.text, &shared.text),
+        Kind::Pattern => entry.kind == Kind::Path && glob_matches(&shared.text, &entry.text),
+    }
+}
+
+/// `entries` without those that lie within an entry of `shared` (R-SCOPE-5, the shared_files of
+/// todo.toml).
+#[must_use]
+pub fn without_shared(entries: Vec<ScopeEntry>, shared: &[ScopeEntry]) -> Vec<ScopeEntry> {
+    if shared.is_empty() {
+        return entries;
+    }
+    entries
+        .into_iter()
+        .filter(|entry| !shared.iter().any(|s| within_shared(entry, s)))
+        .collect()
 }
 
 /// Whether two paths name the same file, compared the way `files` entries are (case is ignored on
@@ -435,9 +461,40 @@ fn claim_within_ttl(task: &Task, now: DateTime<FixedOffset>, cfg: &OpsConfig) ->
         .is_some_and(|age| age <= Duration::seconds(ttl_secs))
 }
 
+/// The tasks other than `except` that hold files overlapping `entries` (R-SCOPE-1), in file order,
+/// leaving out the tasks `agent` holds and, in each holder's files, the entries within `shared`.
+#[must_use]
+pub fn holders_of<'a>(
+    doc: &'a Document,
+    entries: &[ScopeEntry],
+    except: TaskId,
+    agent: Option<&str>,
+    now: DateTime<FixedOffset>,
+    cfg: &OpsConfig,
+    shared: &[ScopeEntry],
+) -> Vec<&'a Task> {
+    doc.tasks
+        .iter()
+        .filter(|other| {
+            other.id != except
+                && holds_files(other, now, cfg)
+                && !agent.is_some_and(|a| {
+                    other
+                        .owner
+                        .as_deref()
+                        .is_some_and(|owner| agent_names_equal(owner, a))
+                })
+                && other.files.as_deref().is_some_and(|theirs| {
+                    scopes_overlap(entries, &without_shared(parse_files(theirs), shared))
+                })
+        })
+        .collect()
+}
+
 /// The tasks that hold files `task` names (`R-SCOPE-1`), in file order. `task` itself is not one of
 /// them, and neither are the tasks that `agent` holds: `agent` is the one asking (`next`, `claim`),
 /// or the owner of `task` for `show` and `list`. `None` counts every holder as another agent.
+/// Entries within shared_files (R-SCOPE-5) never count.
 #[must_use]
 pub fn files_busy<'a>(
     doc: &'a Document,
@@ -449,43 +506,34 @@ pub fn files_busy<'a>(
     let Some(files) = declared_files(task.files.as_deref()) else {
         return Vec::new();
     };
-    let mine = parse_files(files);
+    let mine = without_shared(parse_files(files), &cfg.shared_files);
     if mine.is_empty() {
         return Vec::new();
     }
-    doc.tasks
-        .iter()
-        .filter(|other| {
-            other.id != task.id
-                && holds_files(other, now, cfg)
-                && !agent.is_some_and(|a| {
-                    other
-                        .owner
-                        .as_deref()
-                        .is_some_and(|owner| agent_names_equal(owner, a))
-                })
-                && other
-                    .files
-                    .as_deref()
-                    .is_some_and(|theirs| scopes_overlap(&mine, &parse_files(theirs)))
-        })
-        .collect()
+    holders_of(doc, &mine, task.id, agent, now, cfg, &cfg.shared_files)
 }
 
-/// The `FILES_BUSY` refusal (`R-CLAIM-2`) for the claim of `task_id`, naming the tasks in the way.
+/// The tasks in the way as a refusal names them: `T-002 (claimed by bob), T-005 (blocked, ...)`.
 #[must_use]
-pub fn files_busy_error(task_id: &str, busy: &[&Task], cfg: &OpsConfig) -> TodoError {
+pub fn holders_text(busy: &[&Task], cfg: &OpsConfig) -> String {
     let ids: Vec<String> = busy.iter().map(|t| cfg.id_config.format_id(t.id)).collect();
     let in_the_way: Vec<String> = busy
         .iter()
         .zip(&ids)
         .map(|(t, id)| format!("{id} ({})", holder_text(t, id)))
         .collect();
+    in_the_way.join(", ")
+}
+
+/// The `FILES_BUSY` refusal (`R-CLAIM-2`) for the claim of `task_id`, naming the tasks in the way.
+#[must_use]
+pub fn files_busy_error(task_id: &str, busy: &[&Task], cfg: &OpsConfig) -> TodoError {
+    let ids: Vec<String> = busy.iter().map(|t| cfg.id_config.format_id(t.id)).collect();
     TodoError::new(
         ErrorCode::FilesBusy,
         format!(
             "task {task_id} shares files with {}; pass --force to claim it anyway",
-            in_the_way.join(", ")
+            holders_text(busy, cfg)
         ),
     )
     .with_task(task_id)
@@ -528,7 +576,26 @@ pub fn check_claim_files(
     }
     let busy = files_busy(doc, task, Some(agent), now, cfg);
     if busy.is_empty() {
-        return Ok(None);
+        // Holders that overlap only through shared_files do not refuse the claim, but the note says
+        // who they are, so the orchestrator can expect the merge (R-SCOPE-5).
+        let Some(files) =
+            declared_files(task.files.as_deref()).filter(|_| !cfg.shared_files.is_empty())
+        else {
+            return Ok(None);
+        };
+        let raw = parse_files(files);
+        let beside = holders_of(doc, &raw, task.id, Some(agent), now, cfg, &[]);
+        if beside.is_empty() {
+            return Ok(None);
+        }
+        let ids: Vec<String> = beside
+            .iter()
+            .map(|t| cfg.id_config.format_id(t.id))
+            .collect();
+        return Ok(Some(format!(
+            "claimed beside {} (shared files)",
+            ids.join(", ")
+        )));
     }
     if force {
         let ids: Vec<String> = busy.iter().map(|t| cfg.id_config.format_id(t.id)).collect();
@@ -775,5 +842,32 @@ mod tests {
             assert_eq!(declared_files(Some(value)), Some(value), "{value}");
         }
         assert_eq!(declared_files(None), None);
+    }
+
+    fn texts(entries: &[ScopeEntry]) -> Vec<&str> {
+        entries.iter().map(|entry| entry.text.as_str()).collect()
+    }
+
+    #[test]
+    fn without_shared_keeps_everything_with_an_empty_list() {
+        let entries = parse_files("src/lib.rs, frame/messages/, gen/*.ts");
+        assert_eq!(without_shared(entries.clone(), &[]), entries);
+    }
+
+    #[test]
+    fn without_shared_drops_the_entries_within_a_shared_entry() {
+        let shared = parse_files("src/lib.rs, frame/messages/, gen/*.ts");
+        let entries = parse_files(
+            "src/lib.rs, frame/messages/de.ftl, frame/messages/, gen/a.ts, src/main.rs, src/, frame/",
+        );
+        let kept = without_shared(entries, &shared);
+        assert_eq!(texts(&kept), ["src/main.rs", "src/", "frame/"]);
+    }
+
+    #[test]
+    fn a_shared_entry_without_a_slash_covers_what_lies_below_it() {
+        let shared = parse_files("frame/messages");
+        let entries = parse_files("frame/messages/de.ftl");
+        assert!(without_shared(entries, &shared).is_empty());
     }
 }
