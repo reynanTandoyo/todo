@@ -2977,8 +2977,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, claude-main): added
 
 ### T-325 · todo.toml settings verify_jobs and shared_files (issues 15 and 16)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-325-claude
 - priority: P1 · difficulty: 1
 - milestone: T-323
 - why: GitHub issues 15 and 16: phase runs todo verify --wave without extra flags, so parallel runs need a setting, and the shared files are the project's decision
@@ -2994,12 +2994,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo.toml accepts verify_jobs (at least 1, default 1) and shared_files (a list of files entries inside the project), and reports a bad value with its line.
 - verify: cargo test --all-features --test config_toml
+- commit: f9f120e8deffd0d39612f1f81eb8433de2299a3e
 - reqs: R-CFG-2,R-VERIFY-9,R-SCOPE-5
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-325-claude): verify deferred
+- note (2026-12-18, phase-T-325-claude): done — Added verify_jobs (default 1, at least 1) and shared_files (checked like files entries) to todo.toml, with parse tests; fmt and clippy pass, tests run in TEST.
 
 ### T-326 · verify --wave runs each distinct command once and prints how long each run took (issue 16)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-326-claude
 - priority: P1 · difficulty: 1
 - milestone: T-323
 - why: GitHub issue 16: many deferred checks were the same command and each ran again
@@ -3023,12 +3027,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: verify --wave and --retry-given-back run a command shared by several tasks once, record the result on each task, copy the log to each task, print one line per run with its seconds, and --json carries runs.
 - verify: cargo test --all-features --test cmd_verify_groups --test cmd_verify --test cmd_given_back --test cmd_manual_verify
+- commit: 4327e257a69b1f602e9a0a1827ced83ea6f8d42b
 - reqs: R-VERIFY-9
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-326-claude): verify deferred
+- note (2026-12-18, phase-T-326-claude): done — verify --wave and --retry-given-back group tasks by their trimmed verify command and run each command once; per-run lines, summary with command count, and JSON runs added; fmt and clippy pass, tests deferred to TEST
 
 ### T-327 · verify --wave --jobs N and verify_jobs run several distinct commands at once (issue 16)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-327-claude
 - priority: P1 · difficulty: 1
 - milestone: T-323
 - why: GitHub issue 16: independent checks waited for each other
@@ -3051,12 +3059,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   12. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: With --jobs 2 or verify_jobs = 2 two commands run at the same time and each result is written when its run ends; the summary stays in file order; --jobs 0 is a usage error.
 - verify: cargo test --all-features --test cmd_verify_jobs --test cmd_verify_groups
+- commit: f3d840b0b115a5b6508af3270ffe6cfadc318910
 - reqs: R-VERIFY-9
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-327-claude): verify deferred
+- note (2026-12-18, phase-T-327-claude): done — verify --wave and --retry-given-back take --jobs N (or verify_jobs) and run up to N distinct commands at once, recording each result as its run ends; summary stays in file order; cargo fmt and clippy pass, tests run in TEST
 
 ### T-328 · Entries in shared_files never make two tasks share files; a claim beside them notes it (issue 15)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-328-claude
 - priority: P1 · difficulty: 1
 - milestone: T-324
 - why: GitHub issue 15: claims on registration files that every task touches were refused six times in one batch
@@ -3081,12 +3093,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   14. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: With shared_files set, a claim that overlaps another agent's task only on shared entries succeeds with the note claimed beside <ID> (shared files), a real overlap is still refused, and waves puts such tasks in separate lanes.
 - verify: cargo test --all-features --test cmd_shared_files --test cmd_scope --test ops_scope --test cmd_waves
+- commit: 623e88da015428c69420ca65a1a3614351d93f3f
 - reqs: R-SCOPE-5,R-SCOPE-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-328-claude): verify deferred
+- note (2026-12-18, phase-T-328-claude): done — Added within_shared, without_shared and holders_of; files_busy, waves lanes and the claim note ignore shared_files entries. fmt and clippy pass; the tests and the verify line run in TEST.
 
 ### T-329 · set --add-files adds entries to a task's files with a note, unless another agent holds them (issue 15)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-329-claude
 - priority: P1 · difficulty: 1
 - milestone: T-324
 - why: GitHub issue 15: a worker that had to change one neighbouring file waited for the planner to widen its files
@@ -3113,12 +3129,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   16. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --add-files with --note appends new entries and writes the note in one write; an entry another agent holds is refused with FILES_BUSY unless --force; --note is required; entries already listed write nothing.
 - verify: cargo test --all-features --test cmd_set_add_files --test cmd_set_verify_warning --test cmd_files_folder_warning
+- commit: b09afa02aec43fa40b45756f28545bcb2f4d8735
 - reqs: R-SCOPE-6,R-WRITE-8
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-329-claude): verify deferred
+- note (2026-12-18, phase-T-329-claude): done — set --add-files adds entries to files with a note in one write; FILES_BUSY refuses an entry another agent holds unless --force, and shared_files entries pass; fmt and both clippy targets pass, tests and the verify line run in TEST
 
 ### T-330 · add, set and check warn about a files entry that is a remark, not a path (issue 15)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-330-claude
 - priority: P1 · difficulty: 1
 - milestone: T-324
 - why: GitHub issue 15: an entry such as bindings.ts (generated) never matches a changed file, so the task's commit was refused later
@@ -3133,15 +3153,20 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. In src/cli/check.rs, in `warn_files_entries`, after the folder warnings of an unfinished task, add the same check with `crate::cli::set::remark_entries(files, base)` and print `{label}:{line}: {id_str}: files: "{entry}" is not a path; write it as "{path}"` the way the folder warning there prints its line.
   5. In tests/cmd_files_folder_warning.rs add the test `set_files_warns_about_a_remark_entry`: `set T-001 --agent alice --yes --files "bindings.ts (generated), src/a.rs"` exits 0, stderr contains `T-001: files: "bindings.ts (generated)" is not a path; write it as "bindings.ts"`, TODO.md keeps the value as written. And `a_path_that_exists_with_brackets_is_not_a_remark`: create the file `notes (old)` in the project folder; `--files "notes (old)"` gives no `is not a path` warning. And `add_files_warns_about_a_remark_entry` for `add` the way the folder test for add does it.
   6. In tests/cmd_files_folder_warning.rs also add `check_warns_about_a_remark_entry_in_files`: T-001 open with `- files: bindings.ts (generated)`; `todo check` exits 0 and stderr contains `T-001: files: "bindings.ts (generated)" is not a path; write it as "bindings.ts"`.
-  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+  7. In run of src/cli/set.rs, when --add-files is given, also refuse a --field pair whose key is files (compared after trimming, in any case), with TodoError::new(ErrorCode::Usage, "--add-files cannot be combined with --field files=..."), next to the existing --unset files refusal. In tests/cmd_files_folder_warning.rs add the test add_files_with_field_files_is_a_usage_error: set T-001 --agent alice --add-files src/a.rs --note x --field files=src/b.rs exits 2 and TODO.md is unchanged.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: add, set and check warn about an entry that ends in a bracketed remark and does not exist, naming the path to write instead; the entry stays as written and the exit code does not change.
 - verify: cargo test --all-features --test cmd_files_folder_warning
+- commit: f3331b1e25f4377e8e13643201ddc4ab6ad99397
 - reqs: R-SCOPE-1,R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-330-claude): verify deferred
+- note (2026-12-18, phase-T-330-claude): done — add, set and check warn about a remark entry such as bindings.ts (generated); set and add warn with the same text as check; set --add-files refuses a --field files pair; fmt and clippy pass, tests run in TEST
 
 ### T-331 · Worker and planner rules name set --add-files, shared_files and verify_jobs (issues 15 and 16)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-331-claude
 - priority: P1 · difficulty: 1
 - milestone: T-324
 - why: GitHub issues 15 and 16: workers and planners read only the rules text, so the new ways out must be named there
@@ -3156,8 +3181,12 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: todo help worker names set --add-files in at most 10 lines, and todo help planner names shared_files, the single run of a shared verify line and verify_jobs.
 - verify: cargo test --all-features --lib agents
+- commit: b9b53fe07f3ad6bf4f547c932aeddc59ee656fa2
 - reqs: R-AGENT-1,R-SCOPE-5,R-SCOPE-6,R-VERIFY-9
+- by: Reynan Henry Tandoyo
 - note (2026-12-18, claude-main): added
+- note (2026-12-18, phase-T-331-claude): verify deferred
+- note (2026-12-18, phase-T-331-claude): done — The worker rules now name set --add-files, and the planner rules name shared_files, the file-sharing rule and verify_jobs; the worker text is 9 lines, within its 10-line limit.
 
 ## Questions
 
