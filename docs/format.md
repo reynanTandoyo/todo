@@ -448,7 +448,10 @@ write.
 Both are lists separated by commas, each entry trimmed. An entry is one of:
 
 - a **path** to a file, such as `src/shader.c`;
-- a **folder**, ending in `/`, such as `src/gpu/`, which covers everything below it;
+- a **folder**, ending in `/`, such as `src/gpu/`, which covers everything below it (from todo
+  1.8.1 an entry without the `/` covers what lies below it too, since it may name a folder:
+  `src/gpu` covers `src/gpu/a.c`; `todo add`, `set` and `check` warn when such an entry names an
+  existing folder);
 - a **pattern** with `*`, such as `src/*.c` or `tests/**/fixture_*.md`: `*` matches any characters
   except `/`, and `**` as a whole path part matches any number of folders.
 

@@ -1804,6 +1804,18 @@ same checkout.
   - Two tasks overlap when an entry of one equals an entry of the other, lies under a folder of the
     other, or can match a pattern of the other. Two patterns overlap unless their fixed parts (the
     text before the first `*`) differ before either ends, so todo errs towards overlap.
+  - From v1.8.1 (GitHub issue 14) an entry without a trailing `/` and without `*` may name a folder,
+    so it also covers what lies below it: `src/host` covers `src/host/a.rs`. Two tasks with
+    `src/host` and `src/host/a.rs`, `src/host/` or `src/host/*.rs` overlap; a path overlaps a
+    pattern that can match it or a path below it. Nothing on disk is read for this: a file can't
+    also be a folder, so whatever lies below the entry proves that it is one. A changed file
+    (R-SCOPE-2) is only ever a file: it lies below an entry, never the other way round.
+  - From v1.8.1 `add` and `set` (when it writes `files`) warn about each entry they write, and
+    `check` about each entry of an unfinished task, that names an existing folder without the
+    trailing `/`:
+    `T-005: files: "src/host" is a folder; write it as "src/host/"`. The entry is kept as written,
+    and the warning never changes the exit code. `add` and `set` give it before the result, so a
+    `--json` envelope carries it in `warnings`.
   - A task *holds* its files while it is claimed, or blocked with an owner, and its claim is not
     stale (R-CLAIM-4). `next` and `next --claim` skip a ready task that overlaps a task another agent
     holds. `claim <task>` on such a task is refused (exit 1, `FILES_BUSY`) naming the task in the
