@@ -473,3 +473,51 @@ fn description_is_one_line_and_a_blank_or_missing_value_is_none() {
         err.message
     );
 }
+
+#[test]
+fn verify_jobs_and_shared_files_parse_with_their_defaults() {
+    // T-325 (R-VERIFY-9, R-SCOPE-5): the parallel verify setting and the files that may be shared.
+    let def = OpsConfig::default();
+    assert_eq!(def.verify_jobs, 1);
+    assert!(def.shared_files.is_empty());
+
+    let set = OpsConfig::from_toml_str(
+        "verify_jobs = 4\nshared_files = [\"src/lib.rs\", \"frame/messages/\"]\n",
+    )
+    .unwrap();
+    assert_eq!(set.verify_jobs, 4);
+    assert_eq!(set.shared_files.len(), 2);
+    assert_eq!(
+        set.shared_files[0],
+        todo::ops::scope::parse_files("src/lib.rs")[0]
+    );
+}
+
+#[test]
+fn bad_verify_jobs_and_shared_files_are_refused_with_their_line() {
+    // T-325 (R-VERIFY-9, R-SCOPE-5): each bad value is refused, and the error names its line.
+    let zero = OpsConfig::from_toml_str("verify_jobs = 0\n").unwrap_err();
+    assert_eq!(zero.code, todo::error::ErrorCode::BadValue);
+    assert_eq!(zero.details.line, Some(1), "{}", zero.message);
+
+    let not_list = OpsConfig::from_toml_str("shared_files = \"src/lib.rs\"\n").unwrap_err();
+    assert_eq!(not_list.code, todo::error::ErrorCode::BadValue);
+    assert_eq!(not_list.details.line, Some(1), "{}", not_list.message);
+
+    let outside = OpsConfig::from_toml_str("\nshared_files = [\"../other/lib.rs\"]\n").unwrap_err();
+    assert_eq!(outside.code, todo::error::ErrorCode::BadValue);
+    assert_eq!(outside.details.line, Some(2), "{}", outside.message);
+    assert!(
+        outside.message.contains("leaves the folder"),
+        "got: {}",
+        outside.message
+    );
+
+    let absolute = OpsConfig::from_toml_str("shared_files = [\"C:/abs/lib.rs\"]\n").unwrap_err();
+    assert_eq!(absolute.details.line, Some(1), "{}", absolute.message);
+    assert!(
+        absolute.message.contains("is absolute"),
+        "got: {}",
+        absolute.message
+    );
+}

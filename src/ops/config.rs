@@ -9,6 +9,7 @@ use crate::doc::{IdConfig, Task};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{WorktreeMode, fs_path};
 use crate::lock::LockConfig;
+use crate::ops::scope::{ScopeEntry, outside_folder_reason};
 
 /// File name of the optional project configuration file next to `TODO.md` (`R-CFG-2`).
 pub const CONFIG_FILENAME: &str = "todo.toml";
@@ -118,6 +119,10 @@ pub struct OpsConfig {
     /// `done` stops before running a line that contains one, compared in lower case. Empty
     /// switches the refusal off.
     pub verify_refuse: Vec<String>,
+    /// How many distinct verify commands verify --wave and --retry-given-back run at once (verify_jobs, R-VERIFY-9, default 1).
+    pub verify_jobs: u64,
+    /// files entries that never make two tasks share files (shared_files, R-SCOPE-5); empty by default.
+    pub shared_files: Vec<ScopeEntry>,
     /// The `target_difficulty` of `todo.toml` in the spelling of `difficulties` (`R-LEVEL-2`); `None`
     /// when the setting is absent, which means the lowest level. Read it through [`Self::target_rank`].
     pub target_set: Option<String>,
@@ -163,6 +168,8 @@ impl Default for OpsConfig {
                 .iter()
                 .map(|s| (*s).to_string())
                 .collect(),
+            verify_jobs: 1,
+            shared_files: Vec::new(),
             target_set: None,
             level1_max_files: DEFAULT_LEVEL1_MAX_FILES,
             todo_folder: None,
@@ -544,6 +551,30 @@ impl OpsConfig {
                 }
                 "verify_attempts" => {
                     cfg.verify_attempts = expect_u64(&key, val, line, 1)?;
+                }
+                "verify_jobs" => {
+                    cfg.verify_jobs = expect_u64(&key, val, line, 1)?;
+                }
+                "shared_files" => {
+                    let mut entries = Vec::new();
+                    for text in expect_string_list(&key, val, line, false)? {
+                        if let Some(reason) = outside_folder_reason(&text) {
+                            return Err(toml_err(
+                                line,
+                                format!("shared_files entry {text:?} {reason}"),
+                            ));
+                        }
+                        match ScopeEntry::parse(&text) {
+                            Some(entry) => entries.push(entry),
+                            None => {
+                                return Err(toml_err(
+                                    line,
+                                    format!("shared_files entry {text:?} names no file"),
+                                ));
+                            }
+                        }
+                    }
+                    cfg.shared_files = entries;
                 }
                 "verify_shell" => {
                     cfg.verify_shell = expect_string_list(&key, val, line, false)?;
