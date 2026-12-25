@@ -196,17 +196,20 @@
     });
   }
 
-  /* Expand all and Collapse all work on All work: the tree and, while included, the archive. */
-  document.getElementById('exp').addEventListener('click', function () {
-    workItems('details.ms').forEach(function (milestone) {
-      milestone.open = true;
+  /* Expand all and Collapse all work on All work: the tree and, while included, the archive.
+     A page without the work tree has neither button. */
+  if (tree) {
+    document.getElementById('exp').addEventListener('click', function () {
+      workItems('details.ms').forEach(function (milestone) {
+        milestone.open = true;
+      });
     });
-  });
-  document.getElementById('col').addEventListener('click', function () {
-    workItems('details').forEach(function (details) {
-      details.open = false;
+    document.getElementById('col').addEventListener('click', function () {
+      workItems('details').forEach(function (details) {
+        details.open = false;
+      });
     });
-  });
+  }
 
   /* Show chain (R-REPORT-7): each part of a chain is written once, in the template chain-steps. A chain part holds the positions of its parts in data-b and data-a (lines joined by ";", parts by ","), and the positions of its counts of paths not shown in data-bm and data-am. It is drawn the first time it is opened. */
   var chainSteps = document.getElementById('chain-steps');

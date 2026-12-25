@@ -115,8 +115,6 @@ fn push_overall(h: &mut String, counts: &Counts, id: &str, with_archive: bool) {
         (State::ToDo, counts.to_do),
         (State::Cancelled, counts.cancelled),
     ];
-    let all: usize = parts.iter().map(|(_, count)| count).sum();
-
     let _ = write!(h, "<div class=\"overall\" id=\"{id}\"");
     if with_archive {
         h.push_str(" hidden");
@@ -132,6 +130,39 @@ fn push_overall(h: &mut String, counts: &Counts, id: &str, with_archive: bool) {
         "<p class=\"big\">{} of {total} tasks done{archive}</p>",
         counts.done
     );
+
+    push_bar(h, counts);
+    h.push_str("<ul class=\"legend\">\n");
+    for (state, count) in parts {
+        let _ = write!(
+            h,
+            "<li><span class=\"mark {}\">{}</span><b>{count}</b> {}",
+            state.class(),
+            state.mark(),
+            state.word()
+        );
+        if state == State::Cancelled {
+            let _ = write!(
+                h,
+                " <span class=\"muted\">(not counted in the {total})</span>"
+            );
+        }
+        h.push_str("</li>\n");
+    }
+    h.push_str("</ul>\n</div>\n");
+}
+
+/// The bar of the overall line: one part per state, as wide as its share of all tasks, with the
+/// counts in words for screen readers (R-REPORT-1). Also used by the all-projects page (R-REPORT-2).
+pub(crate) fn push_bar(h: &mut String, counts: &Counts) {
+    let parts = [
+        (State::Done, counts.done),
+        (State::InProgress, counts.in_progress),
+        (State::Waiting, counts.waiting),
+        (State::ToDo, counts.to_do),
+        (State::Cancelled, counts.cancelled),
+    ];
+    let all: usize = parts.iter().map(|(_, count)| count).sum();
 
     let label: Vec<String> = parts
         .iter()
@@ -150,24 +181,7 @@ fn push_overall(h: &mut String, counts: &Counts, id: &str, with_archive: bool) {
             share(count, all)
         );
     }
-    h.push_str("</div>\n<ul class=\"legend\">\n");
-    for (state, count) in parts {
-        let _ = write!(
-            h,
-            "<li><span class=\"mark {}\">{}</span><b>{count}</b> {}",
-            state.class(),
-            state.mark(),
-            state.word()
-        );
-        if state == State::Cancelled {
-            let _ = write!(
-                h,
-                " <span class=\"muted\">(not counted in the {total})</span>"
-            );
-        }
-        h.push_str("</li>\n");
-    }
-    h.push_str("</ul>\n</div>\n");
+    h.push_str("</div>\n");
 }
 
 /// The width of a bar part in percent of all tasks, to one decimal; 0 when there are no tasks.
@@ -194,7 +208,7 @@ fn push_needs(h: &mut String, page: &PageData) {
 }
 
 /// One row of Needs you: its tag, its title, and the words that say why it waits for a person.
-fn push_need(h: &mut String, need: &Need, today: NaiveDate) {
+pub(crate) fn push_need(h: &mut String, need: &Need, today: NaiveDate) {
     let (tag, title, text) = match need {
         Need::Question {
             title,
