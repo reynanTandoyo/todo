@@ -1,6 +1,8 @@
 //! What the page for every registered project shows from v1.11 (R-REPORT-2): what needs its owner
 //! in any project, and one row per project. Reads only; nothing is written.
 
+pub mod html;
+
 use std::cmp::Reverse;
 use std::path::Path;
 
