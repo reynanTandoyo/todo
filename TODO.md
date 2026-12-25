@@ -3596,6 +3596,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   1. In both files change the rule .project .desc to margin:2px 0 0 and add the rule .project .seg{margin-top:8px} below it, so the gap above the bar no longer depends on the description.
 - accept: A box without a description has the same gap above its bar as one with a description.
 - verify: cargo test --all-features --lib report::index
+- verified: 2026-12-25
 - commit: d4a4c57
 - reqs: R-REPORT-2
 - by: Reynan Henry Tandoyo
