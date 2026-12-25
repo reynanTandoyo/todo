@@ -17,7 +17,7 @@ use crate::find::fs_path;
 use crate::lock::current_time;
 use crate::output::Output;
 use crate::register::{read_register, register_path};
-use crate::report::{build_all_page, render_all_page};
+use crate::report::index::IndexPage;
 use crate::state::StateDir;
 
 /// The file the page is written to by default, in the state folder (`docs/requirements.md` §7).
@@ -31,7 +31,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "report",
     summary: "Write one HTML page for people: what is done, cancelled, still to do, and what needs you",
     kind: CommandKind::Read,
-    details: "Writes one self-contained HTML page for people; `--html` is required, as the page is the only report so far. The page for one project shows, top to bottom: the header with its title, its description and the time of the status, and two buttons, for light or dark mode and for colour-blind colours; the overall line, with the count of tasks done and a bar by state; Needs you (open questions, tasks given back and work without activity); Last 7 days; All work, one tree of milestones and tasks in which done and cancelled entries stay in place, with the buttons Everything, Still to do, Done and Cancelled, and Expand all and Collapse all above it; and More, with the closed parts for the ideas, the earlier work in TODO-archive.md, and For the planner (the levels, the waves and the tasks that still need detail). A click on an entry opens its summary or why, its result and its technical details. Every milestone row starts with a badge M and the milestone's ID, so milestones stand out from tasks. When the project has an archive, the button Include archive adds the archive's tree to All work below the tree of TODO.md and counts its tasks in the overall line; pressed again, it takes them out. A task's details end with a closed part Show chain, which lists the paths of tasks it waits for and of tasks that wait for it, when it has any; each step is written once for the page and the script draws the chain when it is opened, and without scripts the part names the tasks it waits for and the tasks that wait for it. A view button that matches no entry shows one line in words instead of a blank list: `Nothing still to do.`, `Nothing done yet.` or `Nothing cancelled.`. The view buttons and the two colour buttons only change what the page shows, through one small inline script that loads nothing from the network; without the script the page still shows every entry, and the buttons are hidden. Nothing on the page changes TODO.md. The page takes no lock and is written only when asked. The default file is report.html in the state folder, so git never sees it; `--out <path>` writes elsewhere. `--all` keeps the v0.8 page: it writes one page for every project in the project register instead of the current one, with no script and no buttons, and a card per project (tasks per status, top-level milestones with progress, blocked tasks, open questions), then each project's lists. It reads the register and each registered TODO.md and archive, never searches folders, works from any folder and writes nothing in the projects; a project that is gone, cannot be parsed or needs a newer todo shows its problem instead of its lists. Its default file is report-all.html next to the register. `--open` opens the page with the system's default program for HTML files. Text output is the path; `--json` returns the path, the size in bytes and whether the page was opened.",
+    details: "Writes one self-contained HTML page for people; `--html` is required, as the page is the only report so far. The page for one project shows, top to bottom: the header with its title, its description and the time of the status, and two buttons, for light or dark mode and for colour-blind colours; the overall line, with the count of tasks done and a bar by state; Needs you (open questions, tasks given back and work without activity); Last 7 days; All work, one tree of milestones and tasks in which done and cancelled entries stay in place, with the buttons Everything, Still to do, Done and Cancelled, and Expand all and Collapse all above it; and More, with the closed parts for the ideas, the earlier work in TODO-archive.md, and For the planner (the levels, the waves and the tasks that still need detail). A click on an entry opens its summary or why, its result and its technical details. Every milestone row starts with a badge M and the milestone's ID, so milestones stand out from tasks. When the project has an archive, the button Include archive adds the archive's tree to All work below the tree of TODO.md and counts its tasks in the overall line; pressed again, it takes them out. A task's details end with a closed part Show chain, which lists the paths of tasks it waits for and of tasks that wait for it, when it has any; each step is written once for the page and the script draws the chain when it is opened, and without scripts the part names the tasks it waits for and the tasks that wait for it. A view button that matches no entry shows one line in words instead of a blank list: `Nothing still to do.`, `Nothing done yet.` or `Nothing cancelled.`. The view buttons and the two colour buttons only change what the page shows, through one small inline script that loads nothing from the network; without the script the page still shows every entry, and the buttons are hidden. Nothing on the page changes TODO.md. The page takes no lock and is written only when asked. The default file is report.html in the state folder, so git never sees it; `--out <path>` writes elsewhere. `--all` writes one page for every project in the project register instead of the current one: Needs you for all projects, then one box per project, the one changed last first, with its bar, its counts, what was done in the last 7 days and the date of its last change. Each project's name links to its own page, which is written into a folder named after the page (report-all-pages). It reads the register and each registered TODO.md and archive, never searches folders, works from any folder and writes nothing in the projects; a project that is gone, cannot be parsed or needs a newer todo shows its problem. Its default file is report-all.html next to the register. `--open` opens the page with the system's default program for HTML files. Text output is the path; `--json` returns the path, the size in bytes and whether the page was opened.",
     examples: &[
         "todo report --html",
         "todo report --html --open",
@@ -68,6 +68,9 @@ struct ReportJson {
     path: String,
     bytes: usize,
     opened: bool,
+    /// With --all: the folder with the page of each project, null when no project is shown (R-REPORT-2); left out for the page of one project.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pages_folder: Option<Option<String>>,
 }
 
 /// Runs `todo report --html`, or `todo report --html --all`.
@@ -112,12 +115,13 @@ fn run_with_opener(
             state.path().join(DEFAULT_FILE)
         }
     };
-    write_and_finish(&path, &html, args.open, out, opener)
+    write_and_finish(&path, &html, args.open, out, opener, None)
 }
 
 /// `todo report --html --all`: one page for the projects in the register at `register` (R-REPORT-2).
-/// It reads the register and each project's files, and writes only the page. Without `--out` the
-/// page goes to `report-all.html` next to the register.
+/// It reads the register and each project's files, and writes the page of each project that can be
+/// shown into a folder beside the page, then the page itself. Without `--out` the page goes to
+/// `report-all.html` next to the register.
 fn run_all_with_opener(
     register: &Path,
     args: Args,
@@ -127,17 +131,64 @@ fn run_all_with_opener(
     let projects = read_register(register)?
         .map(|reg| reg.projects)
         .unwrap_or_default();
-    let page = build_all_page(&projects, current_time());
+    let page = crate::report::index::build_index(&projects, current_time());
     for warning in page.projects.iter().flat_map(|project| &project.warnings) {
         out.warn(warning.clone());
     }
-    let html = render_all_page(&page);
 
     let path = match args.out {
         Some(path) => path,
         None => default_all_path(register)?,
     };
-    write_and_finish(&path, &html, args.open, out, opener)
+    let stem = path
+        .file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let folder_name = format!("{stem}-pages");
+    let folder = path.with_file_name(&folder_name);
+    let html = crate::report::index::html::render(&page, &folder_name);
+
+    let pages_folder = write_project_pages(&page, &folder)?;
+    write_and_finish(
+        &path,
+        &html,
+        args.open,
+        out,
+        opener,
+        Some(pages_folder.map(|folder| folder.display().to_string())),
+    )
+}
+
+/// Writes the page of each project that can be shown into `folder`, and returns the folder, or `None`
+/// when no project can be shown: then no folder is made. Nothing in the folder is deleted.
+fn write_project_pages(page: &IndexPage, folder: &Path) -> Result<Option<PathBuf>> {
+    let shown: Vec<(&String, &String)> = page
+        .projects
+        .iter()
+        .filter_map(|project| project.shown().map(|shown| (&project.file, &shown.html)))
+        .collect();
+    if shown.is_empty() {
+        return Ok(None);
+    }
+    make_pages_folder(folder)?;
+    for (file, html) in shown {
+        atomic_write_bytes(&folder.join(file), html.as_bytes())?;
+    }
+    Ok(Some(folder.to_path_buf()))
+}
+
+/// Makes the folder of the project pages. A folder that is already there is kept; a missing parent
+/// folder is an error, as `create_dir` does not make it.
+fn make_pages_folder(folder: &Path) -> Result<()> {
+    match fs::create_dir(fs_path(folder).as_ref()) {
+        Ok(()) => Ok(()),
+        Err(e) if e.kind() == io::ErrorKind::AlreadyExists && fs_path(folder).is_dir() => Ok(()),
+        Err(e) => Err(TodoError::new(
+            ErrorCode::WriteFailed,
+            format!("failed creating {}: {e}", folder.display()),
+        )
+        .with_file(folder.display().to_string())),
+    }
 }
 
 /// The file `--all` writes by default: `report-all.html` next to the register. Its folder is made
@@ -157,13 +208,14 @@ fn default_all_path(register: &Path) -> Result<PathBuf> {
 }
 
 /// Writes `html` to `path`, opens it when `open` is set, and reports the path (or, with `--json`,
-/// the path, the size and whether it was opened).
+/// the path, the size, whether it was opened and, with `--all`, the folder of the project pages).
 fn write_and_finish(
     path: &Path,
     html: &str,
     open: bool,
     out: &mut Output,
     opener: &dyn Fn(&Path) -> io::Result<()>,
+    pages_folder: Option<Option<String>>,
 ) -> Result<()> {
     atomic_write_bytes(path, html.as_bytes())?;
 
@@ -186,6 +238,7 @@ fn write_and_finish(
                 path: path.display().to_string(),
                 bytes: html.len(),
                 opened,
+                pages_folder,
             },
         );
     } else {
@@ -441,5 +494,48 @@ mod tests {
         .unwrap();
         assert!(target.is_file());
         assert!(!tmp.path().join("per user").join(DEFAULT_ALL_FILE).exists());
+    }
+
+    #[test]
+    fn all_with_out_writes_the_project_pages_into_a_folder_named_after_the_page() {
+        let tmp = TempDir::new().unwrap();
+        let (_dir, todo) = project(&tmp);
+        let register = tmp.path().join("per user").join("projects.json");
+        fs::create_dir_all(register.parent().unwrap()).unwrap();
+        let text = serde_json::json!({
+            "format": 1,
+            "projects": [{
+                "name": "Lamp room",
+                "path": todo.display().to_string(),
+                "added": "2026-11-01T10:00:00+01:00",
+            }],
+        });
+        fs::write(&register, text.to_string()).unwrap();
+        let target = tmp.path().join("Alle Projekte.html");
+        let mut out = Output::with_writers(
+            false,
+            Box::new(Captured::default()),
+            Box::new(Captured::default()),
+        );
+
+        run_all_with_opener(
+            &register,
+            all_args(Some(target.clone()), false),
+            &mut out,
+            &|_| Ok(()),
+        )
+        .unwrap();
+
+        assert!(
+            tmp.path()
+                .join("Alle Projekte-pages")
+                .join("project-1.html")
+                .is_file()
+        );
+        let html = fs::read_to_string(&target).unwrap();
+        assert!(
+            html.contains("href=\"Alle%20Projekte-pages/project-1.html\""),
+            "{html}"
+        );
     }
 }
