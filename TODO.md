@@ -3232,6 +3232,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The text of todo brief has a Notes part between the steps and the verify line with the 10 newest notes, newest last, without the automatic added note, and says how many older ones are left out; --json has notes and notes_left_out; the snapshot matches.
 - verify: cargo test --all-features --test cmd_brief
+- verified: 2026-12-25
 - commit: 34b09181b7f77e6b92cca434f747e23ebc8fd05e
 - reqs: R-DETAIL-3
 - by: Reynan Henry Tandoyo
@@ -3262,6 +3263,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - accept: tests/cmd_brief_notes.rs covers another agent's note, no notes, the order, the limit of 10 with its line in plural and singular, the JSON keys, and the work order printed by next and claim.
 - verify: cargo test --all-features --test cmd_brief_notes
 - attempts: 1
+- verified: 2026-12-25
 - commit: 0f5c3bdc0a951fcb241d71159f66bd2dbaf04799
 - reqs: R-DETAIL-3
 - by: Reynan Henry Tandoyo
