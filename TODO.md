@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.9.0 -->
+<!-- todo-tool: 1.10.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -3273,6 +3273,260 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-25, phase-T-334-claude): verify deferred
 - note (2026-12-25, phase-T-334-claude): done — Added tests/cmd_brief_notes.rs with six tests for the task's own notes in the work order (issue 17). They fail until T-333 lands the notes in src; cargo fmt and clippy pass; the verify line runs in TEST.
 
+### T-207 · All-projects page in the new design
+- status: open
+- owner: —
+- priority: P2 · type: milestone
+- about: T-195
+- goal: The owner opens one page and sees at once which project needs them and how far each one is, and reaches each project's own page with one click.
+- why: the all-projects page still has the form of v0.8, which the owner found hard to read on the page of one project, and nothing shows what needs the owner across projects
+- summary: One page for all projects: what needs you in any of them comes first, then one box per project with its progress and its last change. A click on a name opens that project's own page.
+- depends: T-345
+- note (2026-11-21, claude-main): added
+- note (2026-11-27, claude-main): 2026-11-27, from the study of another agent method: the new all-projects page should start with one Needs you list across all registered projects (open questions, tasks given back, claims without activity, milestones ready to close). Not a command: command output is for agents, the page is the view for people. DEC-058 keeps the page as it is until this idea is promoted.
+- note (2026-12-25, claude-main): promoted from idea
+- note (2026-12-25, claude-main): split into T-335, T-336, T-337, T-338, T-339, T-340, T-341, T-342
+
+### T-335 · The page script and two writers of the project page can serve a second page
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: refactor · area: report
+- milestone: T-207
+- why: the new all-projects page uses the same buttons, bar and Needs you rows as the page of one project
+- summary: Prepares the parts of the project page that the new all-projects page will share, without changing how the project page looks.
+- files: src/report/page/script.js, src/report/page/html.rs, tests/snapshots/cmd_report__report_html.snap
+- read: docs/requirements.md, src/report/page/tree.rs
+- steps:
+  1. In src/report/page/script.js the two statements that begin with `document.getElementById('exp').addEventListener(` and `document.getElementById('col').addEventListener(` fail on a page without the work tree. Put both, unchanged, inside one `if (tree) { … }` (their lines get two more spaces of indent) and extend the comment above them with the sentence `A page without the work tree has neither button.` Change nothing else in the script.
+  2. The snapshot tests/snapshots/cmd_report__report_html.snap contains the whole script. Make the same edit there by hand: the lines between `<script>` and `</script>` must be equal to script.js line by line.
+  3. In src/report/page/html.rs change `fn push_need(` to `pub(crate) fn push_need(`.
+  4. In the same file add `/// The bar of the overall line: one part per state, as wide as its share of all tasks, with the counts in words for screen readers (R-REPORT-1). Also used by the all-projects page (R-REPORT-2).` `pub(crate) fn push_bar(h: &mut String, counts: &Counts)`. Move into it the code of `push_overall` that builds `parts`, `all` and `label` and writes `<div class="seg" …>`, its `<i …>` parts and the closing `</div>` followed by a line break. `push_overall` calls `push_bar(h, counts)` at that place and then writes `<ul class="legend">` with a line break as before; it keeps its own `parts` for the legend. The page must stay the same byte for byte apart from the script.
+  5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: The page of one project is unchanged apart from the guard in its script; push_need and push_bar can be called from another module of the crate.
+- verify: cargo test --all-features --test cmd_report --test report_colours
+- reqs: R-REPORT-1,R-REPORT-2,R-REPORT-6
+- note (2026-12-25, claude-main): added
+
+### T-336 · What the new all-projects page shows, decided from the registered projects
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-207
+- why: the new page needs one row per project and one list of what needs the owner, which the old model does not have
+- summary: Collects, for every registered project, how far it is, what needs you, what was done this week and when it last changed.
+- files: src/report/index/mod.rs, src/report/mod.rs, src/report/page/mod.rs
+- read: docs/requirements.md, docs/report-all-mockup.html, src/report/all.rs, src/report/page/recent.rs, src/report/page/needs.rs, src/register/overview.rs
+- steps:
+  1. Read R-REPORT-2 in docs/requirements.md and open docs/report-all-mockup.html first. This task adds the new model next to the old one in src/report/all.rs; do not change or remove the old one.
+  2. In src/report/page/mod.rs change `fn as_of_text(` to `pub(crate) fn as_of_text(`. In src/report/mod.rs add `pub mod index;` after `pub mod html;`.
+  3. Create src/report/index/mod.rs. It starts with the module comment `//! What the page for every registered project shows from v1.11 (R-REPORT-2): what needs its owner in any project, and one row per project. Reads only; nothing is written.` Define, each with a one-line doc comment and `#[derive(Debug, Clone, PartialEq, Eq)]`: `pub struct IndexPage { pub as_of: String, pub today: NaiveDate, pub projects: Vec<IndexProject> }`; `pub struct IndexProject { pub name: String, pub path: String, pub file: String, pub content: IndexContent, pub warnings: Vec<String> }`; `pub enum IndexContent { Shown(Box<Shown>), Problem(ProblemJson) }`; `pub struct Shown { pub description: Option<String>, pub counts: Counts, pub needs: Vec<Need>, pub done_last_week: usize, pub last_change: Option<NaiveDate>, pub html: String }`. `Counts` is `crate::report::page::tree::Counts`, `Need` is `crate::report::page::needs::Need`, `ProblemJson` is `crate::register::overview::ProblemJson`.
+  4. Add `impl IndexProject { pub fn shown(&self) -> Option<&Shown> }` with `#[must_use]`: the content when it is `Shown`, else `None`.
+  5. Add `#[must_use] pub fn build_index(projects: &[Project], now: DateTime<FixedOffset>) -> IndexPage`. `as_of` is `crate::report::page::as_of_text(now)`, `today` is `now.date_naive()`. The project at position `i` (from 0) gets `file` = `format!("project-{}.html", i + 1)`, its registered `name` and `path`, and its content from a private `fn read_project(todo_path: &Path, now) -> Result<(Shown, Vec<String>)>`; an `Err(err)` becomes `IndexContent::Problem(ProblemJson { code: err.code, message: err.message })` with no warnings.
+  6. `read_project` reads the files and collects the warnings exactly as `read_lists` in src/report/all.rs does (copy those lines), then builds `let data = crate::report::page::build(&doc, archive.as_ref(), &cfg, now, &file_label(todo_path));`. Before moving values out of `data` render it: `let html = crate::report::page::html::render(&data);`. `done_last_week` is the number of rows in `data.recent.rows` and `data.recent.earlier` together whose event is `Event::Done { .. }` (crate::report::page::recent::Event). `last_change` is the newest `note.date` of all entries of `doc` and of the archive (`tasks` → `notes`), `None` without a note. `description`, `counts` and `needs` come from `data`.
+  7. Sort the projects at the end of `build_index` with a stable sort: shown projects with a `last_change` first, the newest date first; then shown projects without one; then the projects with a problem. Use `sort_by_key` with a key such as `(rank, Reverse(last_change))`.
+  8. Add unit tests in `#[cfg(test)] mod tests` that write invented projects into a `tempfile::TempDir` (each file starts with `<!-- TEST FIXTURE: invented data, not a real task list -->`) and call `build_index` with a fixed clock: (1) two projects whose newest notes are 2026-11-10 and 2026-11-18 come in the order newest first, while `file` still follows the register order; (2) a project whose file is missing comes last with `IndexContent::Problem` and code `ErrorCode::NoFile`; (3) `done_last_week` counts a task with the note `done` two days before the clock and not one ten days before; (4) an open question is in `needs`. `Project` is `crate::register::Project`; see its definition for its fields.
+  9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: build_index returns the projects sorted by their last change with counts, needs, the number done in the last 7 days, the last change and the finished page of each, and the problem of a project that cannot be shown; the old page still works.
+- verify: cargo test --all-features --lib report::index
+- reqs: R-REPORT-2
+- note (2026-12-25, claude-main): added
+
+### T-337 · The new all-projects page as HTML, as drawn in the approved mockup
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-207
+- why: the owner approved docs/report-all-mockup.html as the form of the page
+- summary: Draws the new page: what needs you in any project at the top, then one box per project with its progress.
+- depends: T-335, T-336
+- files: src/report/index/html.rs, src/report/index/style.css, src/report/index/mod.rs
+- read: docs/requirements.md, docs/report-all-mockup.html, src/report/page/html.rs, src/report/page/text.rs, src/report/page/tree_html.rs, src/report/page/entry.rs, src/report/page/needs.rs
+- steps:
+  1. Read R-REPORT-2 in docs/requirements.md and docs/report-all-mockup.html first; the page has the same elements and class names as the mockup, without its invented content.
+  2. Create src/report/index/style.css with the rules of the mockup's style block from the comment `/* all projects: new rules of this mockup */` to the end of the block, with that comment replaced by `/* The rules only the all-projects page needs (R-REPORT-2); they follow the stylesheet of the project page. */`.
+  3. In src/report/index/mod.rs add `pub mod html;`. Create src/report/index/html.rs with a module comment and `const STYLE: &str = include_str!("style.css");`.
+  4. Add `#[must_use] pub fn render(page: &IndexPage, folder: &str) -> String`; `folder` is the name of the folder with the project pages. It writes the same document frame as `render` in src/report/page/html.rs: title `All projects — status`, then a `<style>` with `crate::report::page::html::STYLE` followed by this module's `STYLE`, `<div class="page">`, the header, Needs you, Projects, `</div>`, and a `<script>` with `crate::report::page::html::SCRIPT`.
+  5. Header: as `push_header` in src/report/page/html.rs writes it, with `<h1>All projects</h1>`, no description, and `Status as of {as_of} · {n} projects` (`1 project` for one). The two buttons are the same, with the IDs `theme` and `cb`, inside `<div class="controls">`.
+  6. When `page.projects` is empty, write after the header only this paragraph and neither of the two parts: `<p class="muted">No project is registered yet. A project is listed here once an agent has registered its folder: ask an agent working in that folder to register the project, then build this page again.</p>`.
+  7. Needs you: `<h2>Needs you ({n})</h2>`, `n` being the rows of all projects. Without rows write `<p class="muted">` with `needs::EMPTY`. Otherwise `<div class="box attn">` with, for each project that has rows, in the order of `page.projects`: `<div class="need-group"><h3>{link}</h3>`, each row with `crate::report::page::html::push_need(&mut h, need, page.today)`, `</div>`.
+  8. Projects: `<h2>Projects</h2>`, `<ul class="projects">`, one `<li class="project">` per shown project. Inside: `<div class="top"><span class="name">{link}</span>` and, when `last_change` is set, `<span class="last">Last change {date}</span>` with `date_short(date, page.today)`, `</div>`; when there is a description `<p class="desc">` with `inline_code(description)`; the bar with `crate::report::page::html::push_bar(&mut h, &shown.counts)`; `<p class="facts">`.
+  9. The facts, each in its own `<span>` with no text between them: `<b>{done} of {total_counted}</b> tasks done`; then for InProgress, Waiting, ToDo and Cancelled, only when the count is not 0, `<span class="mark {class}">{mark}</span>{count} {word}` with `State::class`, `mark` and `word`; then `<span class="muted">{n} done in the last 7 days</span>`, or `Nothing done in the last 7 days` for 0; then, only when the project has needs, `<span class="needs">1 thing needs you</span>` or `{n} things need you`.
+  10. A project with a problem: `<li class="project problem"><div class="top"><span class="name">{name}</span></div><p class="desc">This project cannot be shown: {message} ({path})</p></li>`, without a link.
+  11. `{link}` is `<a href="{href}">{name}</a>` with `href` = the percent-encoded folder, `/`, and `project.file`. Write the private `fn percent_encode(text: &str) -> String`: each UTF-8 byte that is an ASCII letter, a digit or one of `- _ . ~` stays, every other byte becomes `%XX` in upper-case hex. Every other text from a project goes through `escape` (crate::report::html::escape) or `inline_code`.
+  12. Unit tests in `#[cfg(test)] mod tests`, with `IndexPage` values built by hand: the empty page has the sentence above and no `<ul`; a page with one shown project and one problem has the parts in the order header, Needs you, Projects, and the problem box has no `<a`; a name `<b>x</b>` is escaped; `percent_encode("Alle Projekte-pages")` is `Alle%20Projekte-pages` and `percent_encode("Tâche")` is `T%C3%A2che`; the counts 1 and 2 of needs give `1 thing needs you` and `2 things need you`.
+  13. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: render writes the page as the mockup shows it, with escaped texts, percent-encoded links into the folder, the buttons and the empty page in words.
+- verify: cargo test --all-features --lib report::index
+- reqs: R-REPORT-2,R-REPORT-6
+- note (2026-12-25, claude-main): added
+
+### T-338 · todo report --html --all writes the new page and the page of each project
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: feature · area: report
+- milestone: T-207
+- why: the command still writes the page of v0.8
+- summary: The report for all projects now writes the new page, and beside it a page for each project that its name links to.
+- depends: T-337
+- files: src/cli/report.rs
+- read: docs/requirements.md, docs/json.md, src/report/page/html.rs, src/atomic.rs
+- steps:
+  1. Read R-REPORT-2 in docs/requirements.md first, and src/report/index/mod.rs and src/report/index/html.rs, which T-335 to T-337 made.
+  2. In `run_all_with_opener` replace `build_all_page` and `render_all_page` by `crate::report::index::build_index(&projects, current_time())` and `crate::report::index::html::render(&page, &folder_name)`; remove the old `use`. The warnings are printed as before.
+  3. The path of the page is found first, as now (`args.out`, else `default_all_path`). `folder_name` is the file stem of that path followed by `-pages` (`report-all-pages`), made with `file_stem()` and `to_string_lossy()`; the folder is `path.with_file_name(&folder_name)`.
+  4. When at least one project is shown: make the folder with `fs::create_dir` (not `create_dir_all`, so a missing parent still fails) and accept an error of the kind `AlreadyExists` when the path is a folder; any other error is `ErrorCode::WriteFailed` with the message `failed creating {folder}: {error}` and `.with_file(…)`, as in `default_all_path`. Use `fs_path` as that function does. Then write each shown project's `html` to `folder.join(&project.file)` with `atomic_write_bytes`. Nothing in the folder is deleted. The page itself is written last, by `write_and_finish`.
+  5. Add to `ReportJson` the field `#[serde(skip_serializing_if = "Option::is_none")] pages_folder: Option<Option<String>>` with the doc comment `/// With --all: the folder with the page of each project, null when no project is shown (R-REPORT-2); left out for the page of one project.` Give `write_and_finish` a parameter `pages_folder: Option<Option<String>>` and pass `None` for the page of one project, `Some(None)` without a shown project and `Some(Some(folder path))` otherwise. If clippy refuses a nested Option (`option_option`), use an enum or two structs instead; the JSON must be the same.
+  6. In `META.details` replace the text from `` `--all` keeps the v0.8 page: `` up to and including `shows its problem instead of its lists.` by: `` `--all` writes one page for every project in the project register instead of the current one: Needs you for all projects, then one box per project, the one changed last first, with its bar, its counts, what was done in the last 7 days and the date of its last change. Each project's name links to its own page, which is written into a folder named after the page (report-all-pages). It reads the register and each registered TODO.md and archive, never searches folders, works from any folder and writes nothing in the projects; a project that is gone, cannot be parsed or needs a newer todo shows its problem. `` Do not change `META.summary`.
+  7. Update the unit tests of this file only where the new behaviour needs it. Add one: a register with one invented project and `--out <tmp>/Alle Projekte.html` writes `<tmp>/Alle Projekte-pages/project-1.html`, and the page contains `href="Alle%20Projekte-pages/project-1.html"`. Write the register file by hand as `{"format": 1, "projects": [{"name": …, "path": …}]}`; look at `struct Project` in src/register for its fields.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: report --html --all writes the new page and, in the folder named after it, the page of each project that can be shown; nothing is written in the projects; --json has pages_folder only with --all.
+- verify: cargo test --all-features --lib cli::report
+- reqs: R-REPORT-2
+- note (2026-12-25, claude-main): added
+
+### T-339 · Tests of the new all-projects page from the command line
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: test · area: testing
+- milestone: T-207
+- why: the tests and the speed test check the cards and lists of the old page
+- summary: Automatic tests check the new page with invented projects: order, links, problems and that no project folder is touched.
+- files: tests/cmd_report_all.rs, tests/perf.rs, tests/snapshots/cmd_report_all__report_all_html.snap
+- read: docs/requirements.md, docs/report-all-mockup.html, docs/json.md, tests/common/mod.rs
+- steps:
+  1. Read R-REPORT-2 in docs/requirements.md first. Other tasks build the page at the same time, so these tests fail until they have landed; do not change any file in src.
+  2. In tests/cmd_report_all.rs keep every helper except `card_of`, and these tests unchanged: `out_into_a_missing_folder_fails_and_writes_nothing`, `all_without_html_is_a_usage_error`, `all_takes_no_lock_even_while_the_register_lock_is_held`. Add the helpers `fn project_page(world: &World, n: usize) -> String` (reads `<per_user>/report-all-pages/project-<n>.html`) and `fn box_of(html: &str, name: &str) -> String` (the text from the last `<li class="project` before the name inside `<span class="name">` up to the next `</li>`).
+  3. Remove these tests: `each_project_has_a_card_and_then_its_own_lists_with_unique_anchors`, `a_card_shows_tasks_per_status_milestones_with_progress_blocked_tasks_and_questions`, `the_snapshot_of_two_invented_projects_with_a_fixed_clock`, `archived_entries_are_listed_under_their_own_project`, `a_card_shows_the_open_tasks_per_level_as_the_project_page_does`. Delete the file tests/snapshots/cmd_report_all__report_all_html.snap with git rm.
+  4. Add `the_page_shows_what_needs_the_owner_and_then_one_box_per_project`: with `two_projects()`, in this order in the page: `<h1>All projects</h1>`, `2 projects`, `Needs you (2)`, `Which format for the scene files?`, `C shader`, `<h2>Projects</h2>`. (T-040 is an open question and the claim of T-012 is stale.) The lamp room, whose newest note is 2026-11-17, has its box before the renderer, whose newest note is 2026-11-16.
+  5. Add `a_box_counts_the_tasks_of_its_project`: the renderer's box contains `<b>2 of 5</b> tasks done`, `1 in progress`, `1 waiting`, `1 to do`, `1 cancelled` and `2 things need you`; the lamp room's box contains `<b>0 of 2</b> tasks done` and `Nothing done in the last 7 days`, and no `need you`.
+  6. Add `each_name_links_to_the_page_of_its_project`: the renderer's box contains `href="report-all-pages/project-1.html"` and the lamp room's `href="report-all-pages/project-2.html"`; `project_page(&world, 1)` contains `<h1>Renderer</h1>` and `id="tree"`, and `project_page(&world, 2)` contains `<h1>Lamp room</h1>`.
+  7. In the tests about a project that is gone, too new, not UTF-8 or conflicted, use `box_of` and check that the box contains `project problem` and `This project cannot be shown:` (for the gone one also `TODO.md not found`), has no `<a `, comes after the other project's box, and that report-all-pages/project-1.html does not exist while project-2.html does. Drop the checks for chips, sections and anchors. Keep the part of the conflicted test that runs `overview`.
+  8. In the other tests replace checks for `<section class="project"` by checks for the box of that project. In the test about the warning, both boxes are shown. In the test of an empty register, also check that the folder report-all-pages does not exist. In the test of `--out`, check that `Alle Projekte-pages/project-1.html` exists beside the page and the page contains `href="Alle%20Projekte-pages/project-1.html"`. In the test about JSON, also check that `data.pages_folder` ends with `report-all-pages`; and add to it that `--json report --html --all` with an empty register has `data.pages_folder` null.
+  9. In `the_text_of_every_project_is_escaped` make the script tag the title of an open question (`- type: question`), so that it is shown in Needs you; check the escaped title and the escaped name, that `<script>alert` is not in the page, and drop the checks for `<b>` and `<i>` (the page itself uses `<b>` and `<i>`). Rename `the_page_has_no_script_no_network_load_and_no_controls` to `the_page_loads_nothing_from_the_network`, and remove `<script`, `<button` and the `max-width: 600px` line from it.
+  10. In tests/perf.rs, in the test of the report for all projects, count `<li class="project">` instead of `<section class="project"` (message: `every project must have its box on the page`), and also check that `report-all-pages/project-10.html` exists next to the page.
+  11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: tests/cmd_report_all.rs checks the parts and their order, the counts, the links and project pages, the problems, --out, --json and the empty register; the old snapshot is gone; the speed test counts the new boxes.
+- verify: cargo test --all-features --test cmd_report_all
+- reqs: R-REPORT-2,TEST-8
+- note (2026-12-25, claude-main): added
+
+### T-340 · The old all-projects page is removed from the code
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: refactor · area: report
+- milestone: T-207
+- why: nothing uses the page of v0.8 once the command writes the new one
+- summary: Removes the code of the old page, which nothing uses any more.
+- depends: T-338
+- files: src/report/html.rs, src/report/mod.rs, src/report/all.rs
+- read: docs/requirements.md, src/report/page/html.rs, src/cli/report.rs
+- steps:
+  1. Delete src/report/all.rs with git rm. In src/report/mod.rs remove `pub mod all;`, the `pub use all::…` line and the `pub use html::…` line.
+  2. In src/report/html.rs remove `render_page` and `render_all_page` and then every private function, constant, import and test that nothing uses any more; cargo check names them (repeat until it names none). What stays: `escape`, `push_planning`, `push_areas`, `Scope`, `SINGLE`, `STYLE`, and what these use.
+  3. Rewrite the module comment of src/report/html.rs: it writes the planning part of the project page (For the planner, R-REPORT-3) and holds `escape`. Check that no comment in the file still speaks of the all-projects page.
+  4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: No code of the v0.8 pages is left in src/report except STYLE; the page of one project and the all-projects page are unchanged.
+- verify: cargo test --all-features --test cmd_report --test cmd_report_all --test cmd_report_planning
+- reqs: R-REPORT-2
+- note (2026-12-25, claude-main): added
+
+### T-341 · The old stylesheet is removed
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: refactor · area: report
+- milestone: T-207
+- why: the stylesheet of the v0.8 pages is no longer copied into any page
+- summary: Removes the old look of the pages, which nothing uses any more.
+- depends: T-340
+- files: src/report/html.rs, src/report/style.css
+- read: src/report/page/html.rs
+- steps:
+  1. Delete src/report/style.css with git rm. In src/report/html.rs remove the constant `STYLE` with its comment and the test `style_has_light_dark_and_narrow_rules`. Do not touch src/report/page/style.css or src/report/index/style.css.
+  2. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: src/report/style.css and its constant are gone; the crate builds without warnings.
+- verify: cargo test --all-features --lib report
+- reqs: R-REPORT-2
+- note (2026-12-25, claude-main): added
+
+### T-342 · The page model keeps only what the project page still shows
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: refactor · area: report
+- milestone: T-207
+- why: build_page still collects the lists of the v0.8 page for every project, and nothing shows them
+- summary: The report no longer collects lists that no page shows, so it does less work for each project.
+- depends: T-341
+- files: src/report/model.rs, src/report/page/mod.rs, src/report/html.rs
+- read: src/report/page/html.rs, tests/cmd_report_planning.rs
+- steps:
+  1. In src/report/model.rs reduce `pub struct Page` to the fields `title`, `areas`, `no_area`, `levels`, `planning` and `ideas`, with `ideas: Vec<String>` (the titles of the open, claimed or blocked ideas of TODO.md, in file order). `build_page` keeps its name and its parameters `doc`, `archive`, `cfg`; remove `now` and `file_label`.
+  2. Remove what is then unused: the types `Counts`, `Facts`, `Entry`, `Claim`, `About`, `NoteView`, `WorkNode`, the struct `Builder` with its methods, and the functions `generated_text`, `note_view`, `title_index`, `collect_ids`, `link_work`, `link_entry`, `count`; cargo check and a search in src show whether anything still uses one of them. If something outside src/report does, stop and report it with todo stuck.
+  3. Remove the field `linked` of `PlanRow` and the parameter `shown` of `planning_state`. In src/report/html.rs `push_plan_row` writes the name without a link, as it did for `linked: false`; remove `Scope::entry_id` when nothing uses it.
+  4. In src/report/page/mod.rs adapt the call of `build_page`, remove `unlink_planner_rows` and take `ideas` from the model as it is. The function `build` keeps its parameters; when `file_label` is unused there, name it `_file_label` and leave the callers alone.
+  5. The pages must not change by one byte; tests/snapshots/cmd_report__report_html.snap is the check and must not be edited.
+  6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: model.rs decides only the title, the areas, the levels, the planning state and the ideas; the page of one project is unchanged byte for byte.
+- verify: cargo test --all-features --test cmd_report --test cmd_report_planning --test cmd_report_all
+- reqs: R-REPORT-1,R-REPORT-3
+- note (2026-12-25, claude-main): added
+
+### T-274 · Workers in one shared folder record their own commit
+- status: open
+- owner: —
+- priority: P2 · type: milestone
+- goal: A worker that shares a folder with other workers cannot record another worker's commit as its own by passing HEAD.
+- why: seen twice on 2026-11-28 (FND-062): HEAD had become another worker's commit before the worker finished its task
+- summary: When several workers share one folder, the newest commit may belong to another worker. The tool now notices this and names the right commit.
+- note (2026-11-28, claude-main): added
+- note (2026-12-25, claude-main): promoted from idea
+- note (2026-12-25, claude-main): split into T-343, T-344
+
+### T-343 · done --commit HEAD refuses the commit of another task and names the own one
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: bug · area: scope
+- milestone: T-274
+- why: workers in one shared checkout move HEAD for each other, and twice a worker nearly recorded a commit that was not its own (FND-062)
+- summary: When several workers share one folder, a worker can no longer record another worker’s commit as its own by accident.
+- files: src/ops/commit_files.rs, src/cli/done.rs
+- read: docs/requirements.md, src/doc/id.rs, tests/cmd_done_scope.rs, src/ops/scope.rs
+- steps:
+  1. Read R-SCOPE-7 in docs/requirements.md first; it is what this task builds.
+  2. In src/ops/commit_files.rs add the private function `fn subject_ids(subject: &str, ids: &IdConfig) -> Vec<TaskId>` (both from `crate::doc`): the text before the first `:` is split at `,`; when every trimmed part is an ID (`ids.parse_heading_id(part)`), return them; otherwise, and without a `:`, return an empty list.
+  3. Add `/// The commit at HEAD and the newest commit of the task, when HEAD belongs to other tasks only (R-SCOPE-7).` `#[derive(Debug, Clone, PartialEq, Eq)] pub struct OtherCommit { pub head: String, pub head_subject: String, pub own: String, pub own_subject: String }` and `pub fn other_tasks_head(dir: Option<&Path>, task: TaskId, ids: &IdConfig) -> Option<OtherCommit>`. It runs `git_stdout(dir, &["log", "-n", "50", "--format=%h%x00%s", "HEAD", "--"])`; each line is a short hash and a subject, separated by a zero byte. The first line is HEAD. Return `None` when git fails, when the IDs of HEAD's subject are empty or contain `task`, or when no later line has `task` among the IDs of its subject; otherwise the first such line is the own commit.
+  4. In src/cli/done.rs, in `run`, directly after `resolved_commit` is made: when `args.commit` trimmed equals `HEAD` in any case and `!ctx.force`, call a new private function `refuse_other_tasks_head(&found, &cfg, &args.task, git_dir)?`. It reads and resolves the task as `recorded_commit` does, returns `Ok(())` when the task is not found or its `kind()` is not `EntryKind::Task`, and asks `other_tasks_head`. For `Some(other)` it returns `TodoError::new(ErrorCode::BadValue, format!("HEAD is {head}, the commit of another task (\"{head_subject}\"); the newest commit of {id} is {own} (\"{own_subject}\"): pass --commit {own}, or --commit {head} to record HEAD all the same"))` with `.with_task(id)`, `.with_detail("head_commit", json!(head))` and `.with_detail("own_commit", json!(own))`; `with_detail` is used the same way in src/ops/scope.rs.
+  5. In `META.details` of src/cli/done.rs add after the sentence that ends with `unknown commits are refused when `git` is available.`: `` `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). `` Do not change `META.summary`.
+  6. Add unit tests for `subject_ids` to the tests of src/ops/commit_files.rs: `T-021: work` gives 21; `T-021, T-022: work` gives both; `Release 1.2.0: notes`, `T-021 work` and `fix T-021: work` give none.
+  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: done --commit HEAD is refused before any command runs when HEAD belongs to other tasks and the task has its own commit, and names both; a hash, --force, a milestone, a subject without IDs and a task without its own commit are taken as before.
+- verify: cargo test --all-features --lib ops::commit_files --test cmd_done_scope --test cmd_done_committed --test cmd_done_files_none
+- reqs: R-SCOPE-7
+- note (2026-12-25, claude-main): added
+
+### T-344 · Tests that done --commit HEAD refuses the commit of another task
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: test · area: testing
+- milestone: T-274
+- why: the refusal must hold for a shared checkout and must not stop the cases that are fine
+- summary: Automatic tests make sure a worker records its own commit, and that normal use is not disturbed.
+- files: tests/cmd_done_other_commit.rs
+- read: docs/requirements.md, tests/cmd_done_scope.rs, tests/common/mod.rs
+- steps:
+  1. Read R-SCOPE-7 in docs/requirements.md first; another task builds it at the same time, so these tests fail until it has landed. Do not change any file in src.
+  2. Create tests/cmd_done_other_commit.rs with the module comment `//! CLI tests that done --commit HEAD refuses the commit of another task (R-SCOPE-7). Every fixture is invented (TEST-4).` Copy from tests/cmd_done_scope.rs the helpers `git`, `write` and `commit` and the constants `MARKER`, `NOW` and `FORMAT_LINE`. The project has a TODO.md with the open tasks T-001 and T-002 at level 2, both without `files`, and a milestone T-010 with a goal; it is a git repository whose first commit is `Start` with TODO.md.
+  3. Test `another_tasks_commit_at_head_is_refused_and_the_own_one_is_named`: commit src/a.rs as `T-001: first work`, then src/b.rs as `T-002: second work`. `--json done T-001 --agent alice --commit HEAD` exits 1 with the code `BAD_VALUE`; the message contains `T-002: second work`, `T-001: first work` and `pass --commit ` followed by the short hash of the first commit (`git rev-parse --short HEAD~1`); the error's details have `own_commit` with that hash and `head_commit` with the short hash of HEAD (look at a test that reads `files_outside` for where details are in the JSON); TODO.md is unchanged.
+  4. Test `the_named_commit_finishes_the_task`: in the same state `done T-001 --agent alice --commit <own hash>` exits 0 and TODO.md has `- commit: <own hash>`. A second project in the same state is finished with the hash of HEAD, which also exits 0.
+  5. Test `force_takes_head_as_it_is`: in the same state with `--commit HEAD --force` it exits 0.
+  6. Test `head_is_taken_when_it_names_the_task_or_no_task`: three projects, each with an earlier commit `T-001: first work`, whose HEAD is `T-001: more work`, `T-001, T-002: shared work` and `Release 1.0.0: notes`; each `done T-001 --commit HEAD` exits 0.
+  7. Test `a_task_without_a_commit_of_its_own_takes_head`: the commits are only `Start` and then src/b.rs as `T-002: second work`; `done T-001 --agent alice --commit HEAD` exits 0.
+  8. Test `a_milestone_takes_head`: T-010 has no task below it; the commits are `Start`, src/a.rs as `T-010: first part` and src/b.rs as `T-002: second work`; `done T-010 --agent alice --commit HEAD` exits 0.
+  9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: Six cases are covered: the refusal with both commits named, the own hash, the hash of HEAD, --force, subjects that name the task or none, and a task without its own commit or a milestone.
+- verify: cargo test --all-features --test cmd_done_other_commit
+- reqs: R-SCOPE-7
+- note (2026-12-25, claude-main): added
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
@@ -3283,33 +3537,35 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-21, claude-main): added
 - note (2026-11-21, claude-main): answer — Owner 2026-11-21: yes, the page built from this project looks ok for now. Change: Last 7 days shows an entry's summary instead of its title when it has one (T-218).
 
+### T-345 · Is the drawing of the new all-projects page right? (docs/report-all-mockup.html)
+- status: open
+- owner: —
+- type: question
+- about: T-207
+- note (2026-12-25, claude-main): added
+
 ## Ideas
 
 ### T-192 · Several categories per entry: let `area` hold more than one value (for example ui and math), with list, next and tree matching any of them
-- status: open
+- status: dropped
 - owner: —
 - type: idea
 - note (2026-11-21, claude-main): added
+- note (2026-12-25, claude-main): dropped — one category per task has been enough in every project so far
 
 ### T-193 · Review flag: work finished by a low-level worker is marked for a stronger agent to review before it counts as done
-- status: open
+- status: dropped
 - owner: —
 - type: idea
 - note (2026-11-21, claude-main): added
+- note (2026-12-25, claude-main): dropped — every task already has an automatic check and the planner reads the code before a cycle moves on; a second review of each task would cost more than it finds
 
 ### T-194 · Task templates: `todo add --template bug` asks for the fields that kind of task needs
-- status: open
+- status: dropped
 - owner: —
 - type: idea
 - note (2026-11-21, claude-main): added
-
-### T-207 · All-projects page in the new design: an index with one row per project (name, description, bar, needs you, last activity) that links to each project's own page
-- status: open
-- owner: —
-- type: idea
-- about: T-195
-- note (2026-11-21, claude-main): added
-- note (2026-11-27, claude-main): 2026-11-27, from the study of another agent method: the new all-projects page should start with one Needs you list across all registered projects (open questions, tasks given back, claims without activity, milestones ready to close). Not a command: command output is for agents, the page is the view for people. DEC-058 keeps the page as it is until this idea is promoted.
+- note (2026-12-25, claude-main): dropped — agents write the tasks, and todo plan already lists every detail that is missing
 
 ### T-219 · The cmd_verify heartbeat tests do not depend on how fast PowerShell starts
 - status: done
@@ -3333,14 +3589,9 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-27, claude-main): done — heartbeat check waits for its child's first line; the Windows child is cmd.exe; the timeout test allows 10 s; under heavy load 16 of 16 runs pass (before 9 of 16 failed); Windows 1096 and Linux 1093 tests pass. The single hang of 2026-11-21 was not reproduced
 
 ### T-249 · Shared files that never lock: a shared_files setting for files that many tasks add lines to (a changelog, a register), left out of the file lock and allowed in every done commit
-- status: open
+- status: dropped
 - owner: —
 - type: idea
 - note (2026-11-27, claude-main): added
 - note (2026-11-27, claude-main): Put off on 2026-11-27, not rejected. In this project's 233 entries no task ever listed CHANGELOG.md (the planner writes it once per release), and the files tasks did share most (a snapshot file, a test file, a module file) cannot be shared safely. In one shared checkout there is no merge: git add of a shared file takes another worker's uncommitted lines into the wrong commit, and they stay there when that worker's task is given back. Worth promoting when a project shows tasks that queue up only behind an append-only file; then waves must show the shared files, and done must allow them like TODO.md.
-
-### T-274 · Worker rules and the work order: finish with the hash of the commit the worker made, not with --commit HEAD, because in a shared checkout HEAD may already be another worker's commit
-- status: open
-- owner: —
-- type: idea
-- note (2026-11-28, claude-main): added
+- note (2026-12-25, claude-main): dropped — version 1.9.0 added the useful part, the setting for shared files that keep no worker waiting; letting a worker commit shared files its task does not list would weaken a safety check

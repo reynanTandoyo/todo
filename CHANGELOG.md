@@ -4,6 +4,19 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `done --commit HEAD` refuses another task's commit when workers share one checkout: when the subject of
+  `HEAD` starts with other tasks' IDs and this task has a commit of its own, the error names that commit
+  and the option to pass. A commit named by its hash is taken as before (`R-SCOPE-7`).
+
+### Changed
+
+- `todo report --html --all` has the new design: what needs you in any project comes first, then one box
+  per project with its bar, counts, the last 7 days and the last change. Each project's name links to its
+  own page, written into the folder `report-all-pages` next to the page. `--json` adds `pages_folder`
+  (`R-REPORT-2`).
+
 ## [1.10.0] - 2026-12-25
 
 GitHub issue 17. The file format stays version 3.

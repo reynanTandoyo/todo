@@ -80,10 +80,12 @@ the page they build from it.
 1. **Register each project once**, from its folder: `todo project add --name renderer` (or ask an
    agent to do it). The register is one file per user, `%LOCALAPPDATA%\todo\projects.json`.
 2. **Ask an agent for the report.** It runs `todo report --html --all`, which writes one page for
-   every registered project to `report-all.html` next to the register.
+   every registered project to `report-all.html` next to the register, and each project's own page
+   into the folder `report-all-pages` beside it.
 3. **Open the page** in your browser, or ask the agent to open it: `todo report --html --all --open`.
-   The page has a card per project, then each project's lists. A project that cannot be read shows
-   its problem instead of its lists. For one project alone, the agent runs `todo report --html`; the
+   The page starts with what needs you in any project, then shows one box per project: how far it
+   is, what was done in the last 7 days and when it last changed. A click on the project's name opens
+   its own page. A project that cannot be read shows its problem. For one project alone, the agent runs `todo report --html`; the
    page is described in [HTML report for people](#html-report-for-people).
 4. **Every change goes through an agent.** The pages are read-only. Their buttons only change what
    you see, and nothing on a page changes `TODO.md`. To change a task, ask an agent.
@@ -183,11 +185,11 @@ The page prints the path of `report.html` in the state folder, which git never s
 lock, never changes `TODO.md`, and needs no network. `--out` writes the page elsewhere, and `--open`
 opens it with the system's default program for HTML files.
 
-`todo report --html --all` keeps its earlier form: one page for every project in the project register
-(see `todo project list`), with no script and no buttons. It has a card per project with its task
-counts, open tasks per level, top-level milestones, blocked tasks and open questions, then each
-project's lists. It prints the path of `report-all.html` next to the register. A project that is gone
-or cannot be read shows its problem instead of its lists.
+`todo report --html --all` writes one page for every project in the project register (see
+`todo project list`): what needs you in any of them, then one box per project with its bar, its counts,
+what was done in the last 7 days and the date of its last change. Each project's name links to its own
+page, which is written into the folder `report-all-pages` next to `report-all.html`; to move the page,
+move the folder with it. A project that is gone or cannot be read shows its problem.
 
 ### Adding and editing tasks
 

@@ -587,3 +587,4 @@
 {"time":"2026-12-18T22:17:36+01:00","name":"reyna - claude opus 5.5","person":"reyna","llm":true,"command":"decide","id":"DEC-079","event":"superseded","detail":"by DEC-083"}
 {"time":"2026-12-25T09:28:08+01:00","name":"reyna - claude opus 5.6","person":"reyna","llm":true,"command":"decide","id":"DEC-084","event":"created","detail":"approved"}
 {"time":"2026-12-25T09:39:23+01:00","name":"reyna - claude opus 5.6","person":"reyna","llm":true,"command":"found","id":"FND-067","event":"created","detail":"approved"}
+{"time":"2026-12-25T10:19:00+01:00","name":"reyna - claude opus 5.6","person":"reyna","llm":true,"command":"decide","id":"DEC-085","event":"created","detail":"approved"}

@@ -1223,28 +1223,41 @@ with its word.
   - With a fixed clock, the output for an invented fixture that has every state, a nested
     milestone, a question a task waits for, a task given back and a stale claim matches its
     snapshot.
-- **R-REPORT-2 COULD** `todo report --html --all [--out <path>] [--open]` puts every registered
-  project on one page, built from the project register only (R-PROJ-1); it never searches folders
-  and works from any folder. Its content stays as in v0.8: the v1.0 design of R-REPORT-1 does not
-  apply to it (a new design for it is the idea T-207).
-  - A card per project (tasks per status, top-level milestones with progress, blocked tasks, open
-    questions), followed by each project's lists in the v0.8 form: (1) work, as a tree of
-    milestones, each with its goal and progress (R-MILE-3), with nested milestones and tasks
-    indented below it and top-level tasks last; (2) open questions, each with a link to the
-    milestone or task it is about; (3) ideas; (4) done; (5) dropped, with the reason. Each task
-    shows its priority, difficulty and area, claimed tasks their owner and age with stale claims
-    marked, blocked tasks the reason of their latest `blocked — <reason>` note, and a task opens to
-    show its fields and notes. Done and dropped entries of `TODO-archive.md` are listed too, marked
-    as archived. The card counts as `overview` does (R-PROJ-2): tasks per status from `TODO.md`
-    only, and top-level milestones (not nested under a milestone) that are not dropped, with the
-    tasks below them done out of those not dropped.
+- **R-REPORT-2 COULD** `todo report --html --all [--out <path>] [--open]` writes one page for every
+  registered project, built from the project register only (R-PROJ-1); it never searches folders
+  and works from any folder. From v1.11 the page is the one drawn in
+  [`report-all-mockup.html`](report-all-mockup.html): it answers which project needs its owner and
+  how far each one is, and leaves the rest to each project's own page.
+  - Next to the page it writes the page of each project that can be shown, exactly as
+    `todo report --html` writes it (R-REPORT-1), as `project-<n>.html`, `<n>` being the project's
+    place in the register, in a folder named after the page: `report-all-pages` for
+    `report-all.html`, `Alle Projekte-pages` for `--out "Alle Projekte.html"`. The folder is made
+    only when a project can be shown, and nothing in it is deleted. The links are relative and
+    percent-encoded, so the page and its folder can be moved together. The pages are written first
+    and the page that links to them last. Nothing is written in the projects.
+  - Header: "All projects", then "Status as of <date and time> · <n> projects" ("1 project"), and
+    the two buttons of R-REPORT-6 for the mode and the colours.
+  - *Needs you (n)*: the rows of R-REPORT-4 of every project, grouped under the project's name, in
+    the order of the projects below; a project without rows is left out. Without any row it says
+    "Nothing needs you."
+  - *Projects*: one box per project, the one changed last first; projects without a dated note come
+    after those with one, and projects that cannot be shown come last; ties keep register order. A
+    box has the registered name, which links to the project's page; "Last change <date>", the date
+    of the newest note in `TODO.md` and the archive; the `description` when it is set; the bar of
+    the overall line (R-REPORT-1); "N of M tasks done" and, for each other state with tasks, its
+    mark, count and word, counted over `TODO.md` as the overall line counts them; "N done in the
+    last 7 days", or "Nothing done in the last 7 days", counted as R-REPORT-5 lists them; and
+    "1 thing needs you" or "N things need you" when it has rows in Needs you.
   - The default path is `report-all.html` next to the register.
-  - A project that is gone, can't be parsed or needs a newer todo shows its problem instead of its
-    lists, decided as `overview` decides it (R-PROJ-2). The other problems of its files are printed
-    as warnings with the path of the file, as in R-REPORT-1.
+  - A project that is gone, can't be parsed or needs a newer todo has a box with its name and
+    "This project cannot be shown: <problem>", decided as `overview` decides it (R-PROJ-2), and the
+    path of its file. The other problems of its files are printed as warnings with the path of the
+    file, as in R-REPORT-1.
   - An empty register gives a page that says in words how a project is registered (by asking an
     agent to register it), without a copy-ready command.
-  - It has no script and no buttons. A snapshot test uses two invented projects.
+  - Style, script and escaping are those of the page for one project, so nothing is loaded from the
+    network and the page is complete without its script. Tests check the parts and their order with
+    invented projects.
 - **R-REPORT-3 COULD** From v0.8 the report shows the planning state (R-LEVEL-2, R-WAVE-1), so the
   owner sees how far the planner is and where workers failed. From v1.0 it sits in the closed part
   *For the planner* (R-REPORT-1).
@@ -1255,7 +1268,7 @@ with its word.
     `final` line (R-LEVEL-3); and the number of waves and the size of wave 1 (R-WAVE-1).
   - A task, when opened, shows its level, its `files` and its `verify` command, and whether it was
     verified (under Technical details, R-REPORT-1).
-  - The all-projects page (R-REPORT-2) shows the open tasks per level on each project's card.
+  - The all-projects page (R-REPORT-2) does not show the planning state; each project's page does.
 - **R-REPORT-4 COULD** From v1.0 the page has the part *Needs you (n)*, right after the overall
   line: everything that waits for a person, in this order.
   - Every open question: the tag "Question", its title, and "Asked <date>" (the date of its
@@ -1965,6 +1978,17 @@ same checkout.
     --force to add it anyway`. With `--force` the note ends in `(forced: files held by T-002)`.
   - Who may run it is as for any `set` (R-CLAIM-3): the owner needs no `--force`.
   - The worker rules (`todo help worker`) name the command for a neighbouring file that must change.
+- **R-SCOPE-7 COULD** From v1.11 `done --commit HEAD` refuses another task's commit. Workers that
+  share one checkout move `HEAD` for each other, so `HEAD` can be the commit another worker just made.
+  - A commit belongs to the tasks its subject starts with: the IDs before the first `:`, separated by
+    commas (`T-021: …`, `T-021, T-022: …`). A subject without them belongs to no task.
+  - When `HEAD` belongs to other tasks only, and one of the 50 newest commits belongs to this task,
+    `done` is refused (exit 1, `BAD_VALUE`) before any command runs and nothing is written. The
+    message names the commit at `HEAD` and the newest commit of this task, with the option to pass:
+    `--commit <hash>`. The JSON error has them as `head_commit` and `own_commit`.
+  - Not refused: a commit named by its hash (also the one at `HEAD`), `--force`, a milestone, a `HEAD`
+    whose subject names no task, and a task that has no commit of its own yet.
+  - `apply` is not checked: its batches come from the planner, who names each commit.
 
 ### 5.31 Waves — WAVE
 
@@ -2323,9 +2347,9 @@ code or text.
 - **I-20** A label for how strong a worker must be (`tier`). *Rejected: level 1 means the weakest
   agent finishes the task (R-LEVEL-1); a task that is not that stays above the target level with
   `final` and a reason (R-LEVEL-3), and no agent or model is named.*
-- **I-21** One list of everything that waits for a person, across all projects. *Put off: it
-  belongs on the all-projects page, which keeps its v0.8 content until its new design is planned
-  (idea T-207, which now names it); command output is for agents (§2).*
+- **I-21** One list of everything that waits for a person, across all projects. *Moved to
+  requirements: from v1.11 it is Needs you on the all-projects page (R-REPORT-2); command output
+  stays for agents (§2).*
 - **I-22** A checksum on each archived block. *Rejected: the archive is committed, so git shows
   every hand edit; a checksum would be a new format version for something git already answers.*
 - **I-23** A test that tempts an agent to break the rules and grades what it ran. *Moved to

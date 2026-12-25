@@ -1075,7 +1075,8 @@ command.
 
 `data` has `path` (the file written, as a full path), `bytes` (its size) and `opened` (`true` only
 when `--open` started the program). The page itself is HTML, not part of the JSON. The `--all` page
-(R-REPORT-2), written with `todo report --html --all --json`, has the same `data`.
+(R-REPORT-2), written with `todo report --html --all --json`, has the same `data`, and from 1.11
+`pages_folder`: the folder with the page of each project, or `null` when no project can be shown.
 
 The page shows the planning state (`R-REPORT-3`) in the closed part *For the planner*, under More: the open
 tasks per level, the tasks not ready for lack of detail, the tasks given back with their attempts, the tasks kept
