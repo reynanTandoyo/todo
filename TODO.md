@@ -3307,6 +3307,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The page of one project is unchanged apart from the guard in its script; push_need and push_bar can be called from another module of the crate.
 - verify: cargo test --all-features --test cmd_report --test report_colours
+- verified: 2026-12-25
 - commit: a7e49ccece0d31a5cc2459281fa0729754598b8c
 - reqs: R-REPORT-1,R-REPORT-2,R-REPORT-6
 - by: Reynan Henry Tandoyo
@@ -3335,6 +3336,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: build_index returns the projects sorted by their last change with counts, needs, the number done in the last 7 days, the last change and the finished page of each, and the problem of a project that cannot be shown; the old page still works.
 - verify: cargo test --all-features --lib report::index
+- verified: 2026-12-25
 - commit: 4e287e72335c48e6127594bb944ad2250e01dc41
 - reqs: R-REPORT-2
 - by: Reynan Henry Tandoyo
@@ -3368,6 +3370,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   13. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: render writes the page as the mockup shows it, with escaped texts, percent-encoded links into the folder, the buttons and the empty page in words.
 - verify: cargo test --all-features --lib report::index
+- verified: 2026-12-25
 - commit: 9248cb977aa473b068b5fed73d5056e7403e11af
 - reqs: R-REPORT-2,R-REPORT-6
 - by: Reynan Henry Tandoyo
@@ -3396,6 +3399,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: report --html --all writes the new page and, in the folder named after it, the page of each project that can be shown; nothing is written in the projects; --json has pages_folder only with --all.
 - verify: cargo test --all-features --lib cli::report
+- verified: 2026-12-25
 - commit: a8cccd05e1afd8963df44dd0d7592270bfc64b3f
 - reqs: R-REPORT-2
 - by: Reynan Henry Tandoyo
@@ -3426,6 +3430,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: tests/cmd_report_all.rs checks the parts and their order, the counts, the links and project pages, the problems, --out, --json and the empty register; the old snapshot is gone; the speed test counts the new boxes.
 - verify: cargo test --all-features --test cmd_report_all
+- verified: 2026-12-25
 - commit: fe15ad3294e0c5b8bebca4bf11bcd0dfa89edace
 - reqs: R-REPORT-2,TEST-8
 - by: Reynan Henry Tandoyo
@@ -3450,6 +3455,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: No code of the v0.8 pages is left in src/report except STYLE; the page of one project and the all-projects page are unchanged.
 - verify: cargo test --all-features --test cmd_report --test cmd_report_all --test cmd_report_planning
+- verified: 2026-12-25
 - commit: eecc6be81f2d0ad3e9701f6f63110c8da69dc046
 - reqs: R-REPORT-2
 - by: Reynan Henry Tandoyo
@@ -3472,6 +3478,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   2. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: src/report/style.css and its constant are gone; the crate builds without warnings.
 - verify: cargo test --all-features --lib report
+- verified: 2026-12-25
 - commit: 33cb4b4dd1dbdc09ed8081a59eeaacd5fd14493c
 - reqs: R-REPORT-2
 - by: Reynan Henry Tandoyo
@@ -3498,6 +3505,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: model.rs decides only the title, the areas, the levels, the planning state and the ideas; the page of one project is unchanged byte for byte.
 - verify: cargo test --all-features --test cmd_report --test cmd_report_planning --test cmd_report_all
+- verified: 2026-12-25
 - commit: cb244b5c2719aee0760eba0169db7f502c9bb774
 - reqs: R-REPORT-1,R-REPORT-3
 - by: Reynan Henry Tandoyo
@@ -3538,6 +3546,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done --commit HEAD is refused before any command runs when HEAD belongs to other tasks and the task has its own commit, and names both; a hash, --force, a milestone, a subject without IDs and a task without its own commit are taken as before.
 - verify: cargo test --all-features --lib ops::commit_files --test cmd_done_scope --test cmd_done_committed --test cmd_done_files_none
+- verified: 2026-12-25
 - commit: 16bc022b885536be80992d438ade054e981f1ecb
 - reqs: R-SCOPE-7
 - by: Reynan Henry Tandoyo
@@ -3566,6 +3575,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Six cases are covered: the refusal with both commits named, the own hash, the hash of HEAD, --force, subjects that name the task or none, and a task without its own commit or a milestone.
 - verify: cargo test --all-features --test cmd_done_other_commit
+- verified: 2026-12-25
 - commit: 3dca20a54c5adfb3c7306d3950e2d71393f00a94
 - reqs: R-SCOPE-7
 - by: Reynan Henry Tandoyo
