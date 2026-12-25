@@ -6,6 +6,7 @@
 
 pub mod all;
 pub mod html;
+pub mod index;
 pub mod model;
 pub mod page;
 

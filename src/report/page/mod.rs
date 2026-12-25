@@ -118,7 +118,7 @@ pub fn build(
 }
 
 /// The clock as the header shows it: "21 Nov 2026, 14:03".
-fn as_of_text(now: DateTime<FixedOffset>) -> String {
+pub(crate) fn as_of_text(now: DateTime<FixedOffset>) -> String {
     now.format("%-d %b %Y, %H:%M").to_string()
 }
 
