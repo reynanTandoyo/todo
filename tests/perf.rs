@@ -538,9 +538,16 @@ fn perf_ten_milestone_tree_projects_report_html_all_meets_nfr3_budget() {
     let page_bytes = fs::metadata(&page).unwrap().len();
     let html = fs::read_to_string(&page).unwrap();
     assert_eq!(
-        html.matches("<section class=\"project\"").count(),
+        html.matches("<li class=\"project\">").count(),
         REPORT_ALL_PROJECTS,
-        "every project must have its section on the page"
+        "every project must have its box on the page"
+    );
+    assert!(
+        register
+            .with_file_name("report-all-pages")
+            .join("project-10.html")
+            .is_file(),
+        "the page of the last project is written next to the page"
     );
 
     eprintln!(

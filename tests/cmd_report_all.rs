@@ -204,28 +204,33 @@ fn default_html(world: &World) -> String {
     fs::read_to_string(default_page(world)).expect("the default page")
 }
 
-/// The part of `html` that is the card of the project named `name`: from its `<li class="card">` to
-/// the next card, or to the end of the card list. The name is the one the card heading shows, linked
-/// or not.
-fn card_of(html: &str, name: &str) -> String {
-    let linked = format!("\">{name}</a></h3>");
-    let plain = format!("<h3>{name}</h3>");
-    let heading = html
-        .find(&linked)
-        .or_else(|| html.find(&plain))
-        .unwrap_or_else(|| panic!("no card for {name}"));
-    let card_start = html[..heading]
-        .rfind("<li class=\"card\">")
-        .expect("the card starts");
-    let after = &html[heading..];
-    let next_card = after.find("<li class=\"card\">");
-    let list_end = after.find("</ul>\n</section>");
-    let end = [next_card, list_end]
-        .into_iter()
-        .flatten()
-        .min()
-        .expect("the card ends");
-    html[card_start..heading + end].to_string()
+/// The project page of the project at place `n` in the register, written beside the all-projects page.
+fn project_page(world: &World, n: usize) -> String {
+    let path = world
+        .per_user
+        .join("report-all-pages")
+        .join(format!("project-{n}.html"));
+    fs::read_to_string(&path).expect("the project's page")
+}
+
+/// The box of the project named `name` on the all-projects page: from the last `<li class="project`
+/// before the name, which sits inside `<span class="name">`, up to the next `</li>`.
+fn box_of(html: &str, name: &str) -> String {
+    let marker = "<span class=\"name\">";
+    let at = html
+        .match_indices(name)
+        .map(|(i, _)| i)
+        .find(|&i| {
+            html[..i]
+                .rfind(marker)
+                .is_some_and(|open| !html[open..i].contains("</span>"))
+        })
+        .unwrap_or_else(|| panic!("no box for {name}"));
+    let start = html[..at]
+        .rfind("<li class=\"project")
+        .expect("the box starts");
+    let end = at + html[at..].find("</li>").expect("the box ends") + "</li>".len();
+    html[start..end].to_string()
 }
 
 /// The paths of the registered projects, in register order, as the register stores them.
@@ -300,107 +305,81 @@ fn all_writes_one_page_next_to_the_register_and_leaves_the_projects_alone() {
 }
 
 #[test]
-fn each_project_has_a_card_and_then_its_own_lists_with_unique_anchors() {
+fn the_page_shows_what_needs_the_owner_and_then_one_box_per_project() {
     let (world, _renderer, _lamp) = two_projects();
     assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
     let html = default_html(&world);
 
-    let cards = html.find("<section id=\"projects\">").expect("cards");
-    let first = html
-        .find("<section class=\"project\" id=\"p1\">")
-        .expect("p1");
-    let second = html
-        .find("<section class=\"project\" id=\"p2\">")
-        .expect("p2");
-    assert!(
-        cards < first && first < second,
-        "cards come first, then the projects"
-    );
-
-    // Each project's rows carry its own prefix, so the same ID in two projects does not clash.
-    assert_eq!(html.matches("id=\"p1-e-T-010\"").count(), 1);
-    assert_eq!(html.matches("id=\"p2-e-T-010\"").count(), 1);
-    assert!(html.contains("id=\"p1-e-T-013\""));
-    assert!(html.contains("id=\"p2-e-T-002\""));
-    assert!(
-        !html.contains("id=\"e-T-"),
-        "an ID without a project prefix"
-    );
-    assert_eq!(html.matches("<section id=\"p1-work\">").count(), 1);
-    assert_eq!(html.matches("id=\"p2-work\"").count(), 1);
-
-    // The card links to its own project's section and rows, never to another project's.
-    let renderer_card = card_of(&html, "renderer");
-    assert!(renderer_card.contains("href=\"#p1\""));
-    assert!(!renderer_card.contains("#p2"));
-    let lamp_card = card_of(&html, "lamp room");
-    assert!(lamp_card.contains("href=\"#p2\""));
-    assert!(!lamp_card.contains("#p1-"));
-}
-
-#[test]
-fn a_card_shows_tasks_per_status_milestones_with_progress_blocked_tasks_and_questions() {
-    let (world, _renderer, _lamp) = two_projects();
-    assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
-    let html = default_html(&world);
-    let card = card_of(&html, "renderer");
-
-    // Tasks per status, as todo overview counts them: T-001 and T-021 are done, T-012 claimed,
-    // T-013 blocked, T-014 open and T-015 dropped. Milestones and questions are not tasks.
-    for (n, label) in [
-        (1, "open"),
-        (1, "claimed"),
-        (1, "blocked"),
-        (2, "done"),
-        (1, "dropped"),
-    ] {
-        let snippet = format!("<li><span class=\"n\">{n}</span> {label}</li>");
-        assert!(card.contains(&snippet), "missing {snippet} in {card}");
+    // The title, the count, what needs the owner (T-040 is an open question, and the claim of T-012
+    // is stale), then the boxes.
+    let order = [
+        "<h1>All projects</h1>",
+        "2 projects",
+        "Needs you (2)",
+        "Which format for the scene files?",
+        "C shader",
+        "<h2>Projects</h2>",
+    ];
+    let mut at = 0;
+    for part in order {
+        let found = html[at..]
+            .find(part)
+            .unwrap_or_else(|| panic!("{part:?} is missing after byte {at}, or out of order"));
+        at += found + part.len();
     }
 
-    // Top-level milestones only, with their progress over the tasks below them: T-011 sits below
-    // T-010, and the dropped T-030 is left out. T-010 has T-001 done and T-012 open below it.
-    assert!(card.contains("<a href=\"#p1-e-T-010\">T-010 · Develop the renderer</a>"));
-    assert!(card.contains("<progress value=\"1\" max=\"2\">1 of 2 done</progress>"));
+    // The lamp room's newest note is 2026-11-17 and the renderer's 2026-11-16, so the lamp room's box
+    // comes first.
+    let lamp_box = box_of(&html, "lamp room");
+    let renderer_box = box_of(&html, "renderer");
     assert!(
-        card.contains("<a href=\"#p1-e-T-020\">T-020 · Audio</a> <span class=\"chip\">done</span>")
+        html.find(&lamp_box) < html.find(&renderer_box),
+        "the lamp room, changed last, comes first"
     );
-    assert!(card.contains("<progress value=\"1\" max=\"1\">1 of 1 done</progress>"));
-    assert!(!card.contains("T-011 ·"));
-    assert!(!card.contains("T-030"));
-
-    // The blocked task shows its latest reason, and links to its row in the lists.
-    assert!(card.contains(
-        "<a href=\"#p1-e-T-013\">T-013 · Compute pass</a> <span class=\"reason\">blocked: waiting for the vendor driver</span>"
-    ));
-    assert!(!card.contains("waiting for the key"));
-
-    // The open question links to its row in the questions list.
-    assert!(card.contains("<a href=\"#p1-e-T-040\">T-040 · Which format for the scene files?</a>"));
-    assert!(html.contains("id=\"p1-e-T-040\""));
-    assert_eq!(html.matches("id=\"p1-e-T-040\"").count(), 1);
-
-    // The lamp room has one open task, one blocked task, and a milestone with nothing below yet.
-    let lamp = card_of(&html, "lamp room");
-    assert!(lamp.contains("<span class=\"n\">1</span> open"));
-    assert!(lamp.contains("<progress value=\"0\" max=\"1\">0 of 1 done</progress>"));
-    assert!(lamp.contains("<span class=\"n\">1</span> blocked"));
-    assert!(lamp.contains("<span class=\"n\">0</span> done"));
-    assert!(lamp.contains("no tasks below yet"));
-    assert!(lamp.contains("No open questions."));
 }
 
 #[test]
-fn the_snapshot_of_two_invented_projects_with_a_fixed_clock() {
+fn a_box_counts_the_tasks_of_its_project() {
     let (world, _renderer, _lamp) = two_projects();
     assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
-    let mut html = default_html(&world);
-    // The project folders are temporary, so their paths are replaced by fixed names.
-    let paths = registered_paths(&world);
-    html = html.replace(&paths[0], "<renderer>/TODO.md");
-    html = html.replace(&paths[1], "<lamp room>/TODO.md");
-    assert!(!html.contains(world.root.to_str().expect("utf-8 root")));
-    insta::assert_snapshot!("report_all_html", html);
+    let html = default_html(&world);
+
+    // Milestones and questions are not tasks; the cancelled task is listed apart from the count.
+    let renderer = box_of(&html, "renderer");
+    for part in [
+        "<b>2 of 5</b> tasks done",
+        "1 in progress",
+        "1 waiting",
+        "1 to do",
+        "1 cancelled",
+        "2 things need you",
+    ] {
+        assert!(
+            renderer.contains(part),
+            "{part:?} is missing from {renderer}"
+        );
+    }
+
+    let lamp = box_of(&html, "lamp room");
+    assert!(lamp.contains("<b>0 of 2</b> tasks done"), "{lamp}");
+    assert!(lamp.contains("Nothing done in the last 7 days"), "{lamp}");
+    assert!(!lamp.contains("need you"), "{lamp}");
+}
+
+#[test]
+fn each_name_links_to_the_page_of_its_project() {
+    let (world, _renderer, _lamp) = two_projects();
+    assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
+    let html = default_html(&world);
+
+    assert!(box_of(&html, "renderer").contains("href=\"report-all-pages/project-1.html\""));
+    assert!(box_of(&html, "lamp room").contains("href=\"report-all-pages/project-2.html\""));
+
+    let renderer_page = project_page(&world, 1);
+    assert!(renderer_page.contains("<h1>Renderer</h1>"));
+    assert!(renderer_page.contains("id=\"tree\""));
+    let lamp_page = project_page(&world, 2);
+    assert!(lamp_page.contains("<h1>Lamp room</h1>"));
 }
 
 #[test]
@@ -412,20 +391,34 @@ fn a_project_that_is_gone_shows_its_problem_and_the_others_their_lists() {
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     let html = default_html(&world);
 
-    let renderer_card = card_of(&html, "renderer");
-    assert!(renderer_card.contains(
-        "<p class=\"problem\">This project cannot be shown: TODO.md not found <span class=\"chip\">NO_FILE</span></p>"
-    ));
+    let renderer_box = box_of(&html, "renderer");
+    assert!(renderer_box.contains("project problem"), "{renderer_box}");
     assert!(
-        !renderer_card.contains("counts"),
-        "a problem card shows no lists"
+        renderer_box.contains("This project cannot be shown:"),
+        "{renderer_box}"
     );
-    assert!(!html.contains("<section class=\"project\" id=\"p1\">"));
-    assert!(!html.contains("id=\"p1-"));
+    assert!(renderer_box.contains("TODO.md not found"), "{renderer_box}");
+    assert!(!renderer_box.contains("<a "), "{renderer_box}");
+    // Problems come last, after the box of the other project.
+    let lamp_box = box_of(&html, "lamp room");
+    assert!(html.find(&lamp_box) < html.find(&renderer_box));
+    assert!(
+        !world
+            .per_user
+            .join("report-all-pages")
+            .join("project-1.html")
+            .exists()
+    );
+    assert!(
+        world
+            .per_user
+            .join("report-all-pages")
+            .join("project-2.html")
+            .exists()
+    );
 
-    // The other project is shown in full, and keeps its own section.
-    assert!(html.contains("<section class=\"project\" id=\"p2\">"));
-    assert!(card_of(&html, "lamp room").contains("<span class=\"n\">1</span> open"));
+    // The other project is shown in full.
+    assert!(lamp_box.contains("<b>0 of 2</b> tasks done"), "{lamp_box}");
 }
 
 #[test]
@@ -437,11 +430,30 @@ fn a_project_in_a_newer_format_shows_tool_too_old_and_the_others_still_show() {
     let out = report_all(&world, &world.root, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     let html = default_html(&world);
-    let renderer_card = card_of(&html, "renderer");
-    assert!(renderer_card.contains("cannot be shown"));
-    assert!(renderer_card.contains("<span class=\"chip\">TOOL_TOO_OLD</span>"));
-    assert!(!html.contains("id=\"p1-"));
-    assert!(html.contains("<section class=\"project\" id=\"p2\">"));
+    let renderer_box = box_of(&html, "renderer");
+    assert!(renderer_box.contains("project problem"), "{renderer_box}");
+    assert!(
+        renderer_box.contains("This project cannot be shown:"),
+        "{renderer_box}"
+    );
+    assert!(!renderer_box.contains("<a "), "{renderer_box}");
+    // Problems come last, after the box of the other project.
+    let lamp_box = box_of(&html, "lamp room");
+    assert!(html.find(&lamp_box) < html.find(&renderer_box));
+    assert!(
+        !world
+            .per_user
+            .join("report-all-pages")
+            .join("project-1.html")
+            .exists()
+    );
+    assert!(
+        world
+            .per_user
+            .join("report-all-pages")
+            .join("project-2.html")
+            .exists()
+    );
 }
 
 #[test]
@@ -454,10 +466,29 @@ fn a_project_that_is_not_utf8_shows_its_problem() {
     let out = report_all(&world, &world.root, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     let html = default_html(&world);
-    let renderer_card = card_of(&html, "renderer");
-    assert!(renderer_card.contains("cannot be shown: invalid UTF-8 at byte"));
-    assert!(renderer_card.contains("<span class=\"chip\">UNSAFE_FILE</span>"));
-    assert!(!html.contains("id=\"p1-"));
+    let renderer_box = box_of(&html, "renderer");
+    assert!(renderer_box.contains("project problem"), "{renderer_box}");
+    assert!(
+        renderer_box.contains("This project cannot be shown:"),
+        "{renderer_box}"
+    );
+    assert!(!renderer_box.contains("<a "), "{renderer_box}");
+    let lamp_box = box_of(&html, "lamp room");
+    assert!(html.find(&lamp_box) < html.find(&renderer_box));
+    assert!(
+        !world
+            .per_user
+            .join("report-all-pages")
+            .join("project-1.html")
+            .exists()
+    );
+    assert!(
+        world
+            .per_user
+            .join("report-all-pages")
+            .join("project-2.html")
+            .exists()
+    );
 }
 
 #[test]
@@ -472,11 +503,30 @@ fn a_file_that_blocks_all_writes_shows_its_problem_as_overview_does() {
     let out = report_all(&world, &world.root, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     let html = default_html(&world);
-    let renderer_card = card_of(&html, "renderer");
-    assert!(renderer_card.contains("cannot be shown:"));
-    assert!(renderer_card.contains("<span class=\"chip\">UNSAFE_FILE</span>"));
+    let renderer_box = box_of(&html, "renderer");
+    assert!(renderer_box.contains("project problem"), "{renderer_box}");
+    assert!(
+        renderer_box.contains("This project cannot be shown:"),
+        "{renderer_box}"
+    );
+    assert!(!renderer_box.contains("<a "), "{renderer_box}");
     assert!(!html.contains("Conflicted task"));
-    assert!(!html.contains("id=\"p1-"));
+    let lamp_box = box_of(&html, "lamp room");
+    assert!(html.find(&lamp_box) < html.find(&renderer_box));
+    assert!(
+        !world
+            .per_user
+            .join("report-all-pages")
+            .join("project-1.html")
+            .exists()
+    );
+    assert!(
+        world
+            .per_user
+            .join("report-all-pages")
+            .join("project-2.html")
+            .exists()
+    );
 
     // The overview of the same register refuses the same file the same way.
     let overview = todo_in(&world, &world.root, &["overview"]);
@@ -502,8 +552,9 @@ fn a_warning_about_a_file_is_printed_with_its_path_and_its_lists_are_shown() {
     let out = report_all(&world, &world.root, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     let html = default_html(&world);
-    assert!(html.contains("<section class=\"project\" id=\"p1\">"));
-    assert!(html.contains("<section class=\"project\" id=\"p2\">"));
+    // Both boxes are shown, with their lists.
+    assert!(box_of(&html, "renderer").contains("<b>2 of 5</b> tasks done"));
+    assert!(box_of(&html, "lamp room").contains("<b>0 of 2</b> tasks done"));
     // The warning is printed on standard error with the path of the file it is about.
     let err = stderr_text(&out);
     let path = &registered_paths(&world)[0];
@@ -525,7 +576,10 @@ fn an_empty_or_missing_register_gives_a_page_that_says_how_to_register_in_words(
     assert!(html.contains("ask an agent working in that folder to register the project"));
     assert!(!html.contains("todo project"), "no copy-ready command");
     assert!(!html.contains("<code"));
-    assert!(!html.contains("<section class=\"project\""));
+    assert!(
+        !html.contains("<li class=\"project"),
+        "no box without a project"
+    );
 
     // An empty register gives the same page.
     fs::create_dir_all(&world.per_user).expect("create the folder");
@@ -533,6 +587,10 @@ fn an_empty_or_missing_register_gives_a_page_that_says_how_to_register_in_words(
     let out = report_all(&world, &world.root, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
     assert!(default_html(&world).contains("No project is registered yet."));
+    assert!(
+        !world.per_user.join("report-all-pages").exists(),
+        "no pages folder without a project page"
+    );
 }
 
 #[test]
@@ -551,7 +609,15 @@ fn out_writes_to_the_given_path_with_spaces_and_non_ascii_and_not_next_to_the_re
     assert_eq!(stdout_text(&out).trim_end(), target.display().to_string());
     let html = fs::read_to_string(&target).expect("the page");
     assert!(html.starts_with("<!doctype html>"));
-    assert!(html.contains("<section class=\"project\" id=\"p2\">"));
+    assert!(box_of(&html, "lamp room").contains("<b>0 of 2</b> tasks done"));
+    // The page of each project sits in a folder named after the page, beside it, and the links say so.
+    assert!(
+        folder
+            .join("Alle Projekte-pages")
+            .join("project-1.html")
+            .is_file()
+    );
+    assert!(html.contains("href=\"Alle%20Projekte-pages/project-1.html\""));
     assert!(!default_page(&world).exists());
 }
 
@@ -614,6 +680,24 @@ fn json_reports_the_path_the_size_and_whether_the_page_was_opened() {
         json["data"]["bytes"].as_u64().expect("bytes"),
         fs::metadata(default_page(&world)).expect("page").len()
     );
+    assert!(
+        json["data"]["pages_folder"]
+            .as_str()
+            .expect("pages_folder")
+            .ends_with("report-all-pages")
+    );
+
+    // With an empty register no project can be shown, so there is no pages folder.
+    let empty = self::world();
+    fs::create_dir_all(&empty.per_user).expect("create the folder");
+    fs::write(&empty.register, "{\"format\": 1, \"projects\": []}\n").expect("write the register");
+    let out = todo_in(
+        &empty,
+        &empty.root,
+        &["--json", "report", "--html", "--all"],
+    );
+    assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
+    assert!(parse_json(&out.stdout)["data"]["pages_folder"].is_null());
 }
 
 #[test]
@@ -623,7 +707,7 @@ fn all_works_from_a_folder_without_a_task_list_and_ignores_the_current_project()
     fs::create_dir_all(&empty).expect("create folder");
     let out = report_all(&world, &empty, &[]);
     assert_eq!(out.status.code(), Some(0), "{}", stderr_text(&out));
-    assert!(default_html(&world).contains("<section class=\"project\" id=\"p2\">"));
+    assert!(box_of(&default_html(&world), "lamp room").contains("<b>0 of 2</b> tasks done"));
 }
 
 #[test]
@@ -654,33 +738,30 @@ fn the_text_of_every_project_is_escaped() {
     let world = world();
     let body = format!(
         "{FIXTURE_MARKER}\n<!-- todo-format: 2 -->\n# Harbour <i>lights</i>\n\n## Now\n\n\
-### T-001 · <script>alert(\"x\")</script>\n- status: open\n- owner: —\n- priority: P1 · area: <b>ui</b>\n"
+### T-001 · <script>alert(\"x\")</script>\n- status: open\n- owner: —\n- priority: P1 · type: question\n"
     );
     let file = project_file(&world, "harbour", &body);
     register(&world, &file, "harbour <b>one</b>");
     assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
     let html = default_html(&world);
+    // The question is shown under Needs you, so its escaped title is on the page.
     assert!(html.contains("&lt;script&gt;alert(&quot;x&quot;)&lt;/script&gt;"));
     assert!(html.contains("harbour &lt;b&gt;one&lt;/b&gt;"));
-    assert!(!html.contains("<script"));
-    assert!(!html.contains("<b>"));
-    assert!(!html.contains("<i>"));
+    assert!(!html.contains("<script>alert"));
 }
 
 #[test]
-fn the_page_has_no_script_no_network_load_and_no_controls() {
+fn the_page_loads_nothing_from_the_network() {
     let (world, _renderer, _lamp) = two_projects();
     assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
     let html = default_html(&world);
     for banned in [
-        "<script",
         "<link",
         "<img",
         "<iframe",
         "<object",
         "<embed",
         "<form",
-        "<button",
         "<input",
         "<select",
         "<textarea",
@@ -695,92 +776,4 @@ fn the_page_has_no_script_no_network_load_and_no_controls() {
     assert!(html.starts_with("<!doctype html>"));
     assert!(html.contains("<style>"));
     assert!(html.contains("prefers-color-scheme: dark"));
-    assert!(html.contains("max-width: 600px"));
-}
-
-#[test]
-fn archived_entries_are_listed_under_their_own_project() {
-    let (world, _renderer, _lamp) = two_projects();
-    let archive = format!(
-        "{FIXTURE_MARKER}\n<!-- todo-format: 2 -->\n# Renderer\n\n## Archive\n\n\
-### T-090 · Archived done task\n- status: done\n- owner: —\n- note (2026-11-01, alice): done\n"
-    );
-    fs::write(world.root.join("renderer").join("TODO-archive.md"), archive).expect("archive");
-
-    assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
-    let html = default_html(&world);
-    let renderer_done = html
-        .split("<section class=\"project\" id=\"p2\">")
-        .next()
-        .expect("renderer part");
-    assert!(renderer_done.contains("Archived done task"));
-    assert!(renderer_done.contains("<span class=\"chip\">archived</span>"));
-    assert!(
-        !html
-            .split("id=\"p2\">")
-            .nth(1)
-            .unwrap_or_default()
-            .contains("Archived done task")
-    );
-}
-
-#[test]
-fn a_card_shows_the_open_tasks_per_level_as_the_project_page_does() {
-    let body = "\
-<!-- TEST FIXTURE: invented data, not a real task list -->
-<!-- todo-format: 3 -->
-# Card levels
-
-## Work
-
-### T-001 · Level one
-- status: open
-- owner: —
-- priority: P1 · difficulty: 1
-
-### T-002 · Level one, claimed
-- status: claimed
-- owner: alice
-- claimed: 2026-11-20T09:00+01:00
-- priority: P1 · difficulty: 1
-
-### T-003 · Level two
-- status: open
-- owner: —
-- priority: P2 · difficulty: 2
-
-### T-004 · Without a level
-- status: open
-- owner: —
-- priority: P2
-
-### T-005 · Finished at level one
-- status: done
-- owner: alice
-- priority: P2 · difficulty: 1
-- commit: 1a2b3c4d
-- note (2026-11-20, alice): done
-";
-    let world = world();
-    let file = project_file(&world, "levels", body);
-    register(&world, &file, "levels");
-    assert_eq!(report_all(&world, &world.root, &[]).status.code(), Some(0));
-    let html = default_html(&world);
-    let card = card_of(&html, "levels");
-
-    // Two unfinished tasks at level 1 (one claimed), one at level 2, one without a level; the finished
-    // task is not counted, as on the project page (R-REPORT-2, R-REPORT-3).
-    assert!(card.contains("<h4>Open tasks per level</h4>"), "{card}");
-    assert!(
-        card.contains("<li><span>1</span><span class=\"count\">2</span></li>"),
-        "{card}"
-    );
-    assert!(
-        card.contains("<li><span>2</span><span class=\"count\">1</span></li>"),
-        "{card}"
-    );
-    assert!(
-        card.contains("<span class=\"muted\">no level</span><span class=\"count\">1</span>"),
-        "{card}"
-    );
 }
