@@ -3274,22 +3274,25 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-25, phase-T-334-claude): done — Added tests/cmd_brief_notes.rs with six tests for the task's own notes in the work order (issue 17). They fail until T-333 lands the notes in src; cargo fmt and clippy pass; the verify line runs in TEST.
 
 ### T-207 · All-projects page in the new design
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P2 · type: milestone
 - about: T-195
 - goal: The owner opens one page and sees at once which project needs them and how far each one is, and reaches each project's own page with one click.
 - why: the all-projects page still has the form of v0.8, which the owner found hard to read on the page of one project, and nothing shows what needs the owner across projects
 - summary: One page for all projects: what needs you in any of them comes first, then one box per project with its progress and its last change. A click on a name opens that project's own page.
 - depends: T-345
+- commit: 0568a74
+- by: Reynan Henry Tandoyo
 - note (2026-11-21, claude-main): added
 - note (2026-11-27, claude-main): 2026-11-27, from the study of another agent method: the new all-projects page should start with one Needs you list across all registered projects (open questions, tasks given back, claims without activity, milestones ready to close). Not a command: command output is for agents, the page is the view for people. DEC-058 keeps the page as it is until this idea is promoted.
 - note (2026-12-25, claude-main): promoted from idea
 - note (2026-12-25, claude-main): split into T-335, T-336, T-337, T-338, T-339, T-340, T-341, T-342
+- note (2026-12-25, claude-main): done — the page for all projects has its new design: what needs you first, then one box per project that links to the project's own page
 
 ### T-335 · The page script and two writers of the project page can serve a second page
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-335-claude
 - priority: P2 · difficulty: 1 · type: refactor · area: report
 - milestone: T-207
 - why: the new all-projects page uses the same buttons, bar and Needs you rows as the page of one project
@@ -3304,12 +3307,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The page of one project is unchanged apart from the guard in its script; push_need and push_bar can be called from another module of the crate.
 - verify: cargo test --all-features --test cmd_report --test report_colours
+- commit: a7e49ccece0d31a5cc2459281fa0729754598b8c
 - reqs: R-REPORT-1,R-REPORT-2,R-REPORT-6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-335-claude): verify deferred
+- note (2026-12-25, phase-T-335-claude): done — Script guards the two buttons with if (tree); push_need is pub(crate); push_bar extracted from push_overall with identical bytes; snapshot script updated by hand; fmt and clippy pass; tests deferred to TEST.
 
 ### T-336 · What the new all-projects page shows, decided from the registered projects
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-336-claude
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-207
 - why: the new page needs one row per project and one list of what needs the owner, which the old model does not have
@@ -3328,12 +3335,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: build_index returns the projects sorted by their last change with counts, needs, the number done in the last 7 days, the last change and the finished page of each, and the problem of a project that cannot be shown; the old page still works.
 - verify: cargo test --all-features --lib report::index
+- commit: 4e287e72335c48e6127594bb944ad2250e01dc41
 - reqs: R-REPORT-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-336-claude): verify deferred
+- note (2026-12-25, phase-T-336-claude): done — Index model added in src/report/index (build_index, read_project, four unit tests); fmt and clippy pass; tests run in TEST.
 
 ### T-337 · The new all-projects page as HTML, as drawn in the approved mockup
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-337-claude
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-207
 - why: the owner approved docs/report-all-mockup.html as the form of the page
@@ -3357,12 +3368,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   13. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: render writes the page as the mockup shows it, with escaped texts, percent-encoded links into the folder, the buttons and the empty page in words.
 - verify: cargo test --all-features --lib report::index
+- commit: 9248cb977aa473b068b5fed73d5056e7403e11af
 - reqs: R-REPORT-2,R-REPORT-6
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-337-claude): verify deferred
+- note (2026-12-25, phase-T-337-claude): done — Added html.rs (render, percent_encode, five unit tests), style.css (the mockup's new rules) and the module line in index/mod.rs; fmt and clippy -D warnings pass; the tests and the verify line run in TEST.
 
 ### T-338 · todo report --html --all writes the new page and the page of each project
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-338-claude
 - priority: P2 · difficulty: 1 · type: feature · area: report
 - milestone: T-207
 - why: the command still writes the page of v0.8
@@ -3381,12 +3396,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: report --html --all writes the new page and, in the folder named after it, the page of each project that can be shown; nothing is written in the projects; --json has pages_folder only with --all.
 - verify: cargo test --all-features --lib cli::report
+- commit: a8cccd05e1afd8963df44dd0d7592270bfc64b3f
 - reqs: R-REPORT-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-338-claude): verify deferred
+- note (2026-12-25, phase-T-338-claude): done — The report --html --all command writes the all-projects page from build_index and the html render, the page of each shown project into a folder named after the page (report-all-pages), and pages_folder in the JSON output; clippy and fmt pass on Windows and Linux, and the verify line runs in TEST.
 
 ### T-339 · Tests of the new all-projects page from the command line
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-339-claude
 - priority: P2 · difficulty: 1 · type: test · area: testing
 - milestone: T-207
 - why: the tests and the speed test check the cards and lists of the old page
@@ -3407,12 +3426,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: tests/cmd_report_all.rs checks the parts and their order, the counts, the links and project pages, the problems, --out, --json and the empty register; the old snapshot is gone; the speed test counts the new boxes.
 - verify: cargo test --all-features --test cmd_report_all
+- commit: fe15ad3294e0c5b8bebca4bf11bcd0dfa89edace
 - reqs: R-REPORT-2,TEST-8
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-339-claude): verify deferred
+- note (2026-12-25, phase-T-339-claude): done — Replaced the old all-projects card tests with box tests (order, counts, links, problem boxes, --out, --json pages_folder, empty register, escaping, no network); deleted the old snapshot; perf counts the boxes. Tests run in TEST; they fail until T-338 lands.
 
 ### T-340 · The old all-projects page is removed from the code
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-340-claude
 - priority: P2 · difficulty: 1 · type: refactor · area: report
 - milestone: T-207
 - why: nothing uses the page of v0.8 once the command writes the new one
@@ -3427,12 +3450,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   4. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: No code of the v0.8 pages is left in src/report except STYLE; the page of one project and the all-projects page are unchanged.
 - verify: cargo test --all-features --test cmd_report --test cmd_report_all --test cmd_report_planning
+- commit: eecc6be81f2d0ad3e9701f6f63110c8da69dc046
 - reqs: R-REPORT-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-340-claude): verify deferred
+- note (2026-12-25, phase-T-340-claude): done — Deleted src/report/all.rs and render_page, render_all_page and the helpers only they used from src/report/html.rs; the planning part, the areas part, Scope, SINGLE, STYLE and escape stay. cargo fmt and clippy pass on Windows and Linux; the tests and the verify line run in TEST.
 
 ### T-341 · The old stylesheet is removed
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-341-claude
 - priority: P2 · difficulty: 1 · type: refactor · area: report
 - milestone: T-207
 - why: the stylesheet of the v0.8 pages is no longer copied into any page
@@ -3445,12 +3472,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   2. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: src/report/style.css and its constant are gone; the crate builds without warnings.
 - verify: cargo test --all-features --lib report
+- commit: 33cb4b4dd1dbdc09ed8081a59eeaacd5fd14493c
 - reqs: R-REPORT-2
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-341-claude): verify deferred
+- note (2026-12-25, phase-T-341-claude): done — Deleted src/report/style.css (git rm) and removed the constant STYLE with its comment and the test style_has_light_dark_and_narrow_rules from src/report/html.rs; no other reference to them existed. cargo fmt, clippy with -D warnings and the land check (cargo check) pass; the tests and the verify line run in TEST.
 
 ### T-342 · The page model keeps only what the project page still shows
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-342-claude
 - priority: P2 · difficulty: 1 · type: refactor · area: report
 - milestone: T-207
 - why: build_page still collects the lists of the v0.8 page for every project, and nothing shows them
@@ -3467,23 +3498,30 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: model.rs decides only the title, the areas, the levels, the planning state and the ideas; the page of one project is unchanged byte for byte.
 - verify: cargo test --all-features --test cmd_report --test cmd_report_planning --test cmd_report_all
+- commit: cb244b5c2719aee0760eba0169db7f502c9bb774
 - reqs: R-REPORT-1,R-REPORT-3
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-342-claude): verify deferred
+- note (2026-12-25, phase-T-342-claude): done — The page model keeps only title, areas, no_area, levels, planning and ideas; build_page takes doc, archive and cfg, and the unused types, Builder and helpers are gone. PlanRow.linked, the shown parameter of planning_state, Scope::entry_id and unlink_planner_rows are removed; the page output is unchanged by construction, and the snapshot test runs in TEST. cargo fmt and clippy with -D warnings pass, and the land check passes.
 
 ### T-274 · Workers in one shared folder record their own commit
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P2 · type: milestone
 - goal: A worker that shares a folder with other workers cannot record another worker's commit as its own by passing HEAD.
 - why: seen twice on 2026-11-28 (FND-062): HEAD had become another worker's commit before the worker finished its task
 - summary: When several workers share one folder, the newest commit may belong to another worker. The tool now notices this and names the right commit.
+- commit: 0568a74
+- by: Reynan Henry Tandoyo
 - note (2026-11-28, claude-main): added
 - note (2026-12-25, claude-main): promoted from idea
 - note (2026-12-25, claude-main): split into T-343, T-344
+- note (2026-12-25, claude-main): done — todo done notices when HEAD is another worker's commit and names the right one
 
 ### T-343 · done --commit HEAD refuses the commit of another task and names the own one
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-343-claude
 - priority: P2 · difficulty: 1 · type: bug · area: scope
 - milestone: T-274
 - why: workers in one shared checkout move HEAD for each other, and twice a worker nearly recorded a commit that was not its own (FND-062)
@@ -3500,12 +3538,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done --commit HEAD is refused before any command runs when HEAD belongs to other tasks and the task has its own commit, and names both; a hash, --force, a milestone, a subject without IDs and a task without its own commit are taken as before.
 - verify: cargo test --all-features --lib ops::commit_files --test cmd_done_scope --test cmd_done_committed --test cmd_done_files_none
+- commit: 16bc022b885536be80992d438ade054e981f1ecb
 - reqs: R-SCOPE-7
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-343-claude): verify deferred
+- note (2026-12-25, phase-T-343-claude): done — T-343 commit 60d9c8f: done --commit HEAD refuses another task's commit and names the own one (R-SCOPE-7); cargo fmt and clippy pass, the land check passes; tests run in TEST.
 
 ### T-344 · Tests that done --commit HEAD refuses the commit of another task
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-344-claude
 - priority: P2 · difficulty: 1 · type: test · area: testing
 - milestone: T-274
 - why: the refusal must hold for a shared checkout and must not stop the cases that are fine
@@ -3524,8 +3566,12 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Six cases are covered: the refusal with both commits named, the own hash, the hash of HEAD, --force, subjects that name the task or none, and a task without its own commit or a milestone.
 - verify: cargo test --all-features --test cmd_done_other_commit
+- commit: 3dca20a54c5adfb3c7306d3950e2d71393f00a94
 - reqs: R-SCOPE-7
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-344-claude): verify deferred
+- note (2026-12-25, phase-T-344-claude): done — Added tests/cmd_done_other_commit.rs with six tests of R-SCOPE-7: refusal and naming, named hash and HEAD hash finishing, --force, HEAD taken for own or no-task subjects, no own commit, and a milestone. fmt and clippy pass; the tests run in TEST and fail until T-343 lands.
 
 ## Questions
 
