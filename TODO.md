@@ -3200,17 +3200,20 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, phase-T-331-claude): done — The worker rules now name set --add-files, and the planner rules name shared_files, the file-sharing rule and verify_jobs; the worker text is 9 lines, within its 10-line limit.
 
 ### T-332 · GitHub issue 17: a work order shows the notes left on its task
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: todo brief, claim --brief and next --claim --brief print the task's own notes, newest last and at most the 10 newest, so a worker that starts from its work order sees every hand-over another agent left for it.
 - why: GitHub issue 17, filed against todo 1.9.0
 - summary: A worker starts from a printed work order, but notes that other workers had left on the task were missing from it, so a hand-over could be overlooked. The work order now shows these notes.
+- commit: 0f5c3bd
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, claude-main): done — issue 17 fixed: a work order shows the newest 10 notes on its task, so a worker sees every hand-over
 
 ### T-333 · todo brief prints the task's own notes, newest last, at most 10 (issue 17)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-333-claude
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - milestone: T-332
 - why: GitHub issue 17: a hand-over written with todo note was only in todo show, so a worker started from its work order never saw it
@@ -3229,12 +3232,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The text of todo brief has a Notes part between the steps and the verify line with the 10 newest notes, newest last, without the automatic added note, and says how many older ones are left out; --json has notes and notes_left_out; the snapshot matches.
 - verify: cargo test --all-features --test cmd_brief
+- commit: 34b09181b7f77e6b92cca434f747e23ebc8fd05e
 - reqs: R-DETAIL-3
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-333-claude): verify deferred
+- note (2026-12-25, phase-T-333-claude): done — todo brief prints the task's own notes, newest last, at most 10 (R-DETAIL-3, issue 17); tests run in TEST
 
 ### T-334 · Tests for the notes in the work order (issue 17)
-- status: open
-- owner: —
+- status: done
+- owner: phase-T-334-claude
 - priority: P1 · difficulty: 1 · type: test · area: testing
 - milestone: T-332
 - why: GitHub issue 17 asks for a test that a note added by another agent appears in the work order
@@ -3254,8 +3261,15 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: tests/cmd_brief_notes.rs covers another agent's note, no notes, the order, the limit of 10 with its line in plural and singular, the JSON keys, and the work order printed by next and claim.
 - verify: cargo test --all-features --test cmd_brief_notes
+- attempts: 1
+- commit: 0f5c3bdc0a951fcb241d71159f66bd2dbaf04799
 - reqs: R-DETAIL-3
+- by: Reynan Henry Tandoyo
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, phase-T-334-claude): stuck — Committed 62bf52d on the task branch (tests/cmd_brief_notes.rs only). phase land refuses: gate_refused, commit your work first, because .serena/project.yml is modified in this worktree (rewritten by the serena MCP server, not by this task). I did not commit, discard or move that file. Needs the orchestrator: restore or ignore that file, then run phase land T-334 again.
+- note (2026-12-25, claude-main): unblocked — the Serena settings are committed on main and the worker folder is clean; land again
+- note (2026-12-25, phase-T-334-claude): verify deferred
+- note (2026-12-25, phase-T-334-claude): done — Added tests/cmd_brief_notes.rs with six tests for the task's own notes in the work order (issue 17). They fail until T-333 lands the notes in src; cargo fmt and clippy pass; the verify line runs in TEST.
 
 ## Questions
 
