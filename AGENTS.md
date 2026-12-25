@@ -83,7 +83,7 @@ these are for the work on this repository.
   `.claude/settings.json` call it (`dossier brief`, `dossier guard`, `dossier after`). Releases:
   <https://github.com/reynanTandoyo/dossier/releases>; copy `dossier.exe` into a folder on `PATH`.
   Check with `dossier --version`.
-- `phase` 0.7.0 or newer: it runs the delivery cycle set in `phase.toml`, and the hooks in
+- `phase` 1.1.0 or newer: it runs the delivery cycle set in `phase.toml`, and the hooks in
   `.claude/settings.json` and `.agents/hooks.json` call it (`phase guard`, `phase status`).
   Releases: <https://github.com/reynanTandoyo/phase/releases>; copy `phase.exe` into a folder on
   `PATH`. Check with `phase --version`.
