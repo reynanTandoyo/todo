@@ -18,7 +18,7 @@ pub mod tree_html;
 
 use chrono::{DateTime, FixedOffset, NaiveDate};
 
-use super::model::{self, Planning};
+use super::model;
 use crate::doc::Document;
 use crate::ops::OpsConfig;
 use entry::Ctx;
@@ -57,14 +57,15 @@ pub struct PageData {
 }
 
 /// Builds the page from the task list, its archive when there is one, the configuration and the
-/// clock. `file_label` names `TODO.md` in the planner's part, as [`model::build_page`] takes it.
+/// clock. `_file_label` is no longer read: the planner's part does not name `TODO.md`, and the callers
+/// still pass the name.
 #[must_use]
 pub fn build(
     doc: &Document,
     archive: Option<&Document>,
     cfg: &OpsConfig,
     now: DateTime<FixedOffset>,
-    file_label: &str,
+    _file_label: &str,
 ) -> PageData {
     let ctx = Ctx {
         doc,
@@ -73,8 +74,7 @@ pub fn build(
         now,
     };
     let mut tree = tree::build_tree(doc, &ctx);
-    let mut planner = model::build_page(doc, archive, cfg, now, file_label);
-    unlink_planner_rows(&mut planner.planning);
+    let planner = model::build_page(doc, archive, cfg);
     let mut earlier = archive.map(|archive| tree::build_earlier(archive, &ctx));
     // One index for both trees, so every task's chain reads TODO.md and the archive alike.
     let mut index = chain::ChainIndex::new(doc, archive, &ctx);
@@ -106,11 +106,7 @@ pub fn build(
         needs: needs::build_needs(doc, &ctx),
         recent: recent::build_recent(doc, archive, &ctx),
         earlier,
-        ideas: planner
-            .ideas
-            .iter()
-            .map(|idea| idea.title.clone())
-            .collect(),
+        ideas: planner.ideas.clone(),
         tree,
         planner,
         chain_steps: table.items().to_vec(),
@@ -120,23 +116,4 @@ pub fn build(
 /// The clock as the header shows it: "21 Nov 2026, 14:03".
 pub(crate) fn as_of_text(now: DateTime<FixedOffset>) -> String {
     now.format("%-d %b %Y, %H:%M").to_string()
-}
-
-/// The rows of the planner's part do not link. The page writes no anchor for an entry, so a link
-/// would lead nowhere; the rows name the task instead.
-fn unlink_planner_rows(planning: &mut Planning) {
-    let rows = planning
-        .not_ready
-        .iter_mut()
-        .map(|item| &mut item.row)
-        .chain(planning.given_back.iter_mut().map(|item| &mut item.row))
-        .chain(
-            planning
-                .kept_on_purpose
-                .iter_mut()
-                .map(|item| &mut item.row),
-        );
-    for row in rows {
-        row.linked = false;
-    }
 }

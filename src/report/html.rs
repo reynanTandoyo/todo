@@ -11,8 +11,8 @@ use std::fmt::Write as _;
 
 use crate::report::model::{AreaCount, LevelCount, LevelCounts, Page, PlanRow, Planning};
 
-/// Where a set of lists sits on a page. `prefix` goes in front of every anchor ID, so that two sets of
-/// lists on one page do not clash; `level` is the heading level of their sections.
+/// Where a set of lists sits on a page. `prefix` goes in front of every section anchor ID, so that two
+/// sets of lists on one page do not clash; `level` is the heading level of their sections.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Scope<'a> {
     prefix: &'a str,
@@ -29,11 +29,6 @@ impl Scope<'_> {
     /// The anchor ID of a section, such as `work`.
     fn section_id(&self, name: &str) -> String {
         format!("{}{name}", self.prefix)
-    }
-
-    /// The anchor ID of an entry, such as `e-T-001`.
-    fn entry_id(&self, id: &str) -> String {
-        format!("{}e-{id}", self.prefix)
     }
 }
 
@@ -84,7 +79,7 @@ pub(crate) fn push_planning(h: &mut String, page: &Page, scope: Scope<'_>) {
         h.push_str("<ul class=\"card-list\">\n");
         for item in &planning.not_ready {
             h.push_str("<li>");
-            push_plan_row(h, &item.row, scope);
+            push_plan_row(h, &item.row);
             if !item.missing.is_empty() {
                 let missing: Vec<String> = item.missing.iter().map(|m| escape(m)).collect();
                 let _ = write!(
@@ -109,7 +104,7 @@ pub(crate) fn push_planning(h: &mut String, page: &Page, scope: Scope<'_>) {
         h.push_str("<ul class=\"card-list\">\n");
         for item in &planning.given_back {
             h.push_str("<li>");
-            push_plan_row(h, &item.row, scope);
+            push_plan_row(h, &item.row);
             let _ = write!(
                 h,
                 " <span class=\"reason\">{}</span> <span class=\"chip\">attempts {}</span>",
@@ -132,7 +127,7 @@ pub(crate) fn push_planning(h: &mut String, page: &Page, scope: Scope<'_>) {
         h.push_str("<ul class=\"card-list\">\n");
         for item in &planning.kept_on_purpose {
             h.push_str("<li>");
-            push_plan_row(h, &item.row, scope);
+            push_plan_row(h, &item.row);
             let _ = write!(h, " <span class=\"reason\">{}</span>", escape(&item.reason));
             h.push_str("</li>\n");
         }
@@ -154,20 +149,11 @@ pub(crate) fn push_planning(h: &mut String, page: &Page, scope: Scope<'_>) {
     h.push_str("</section>\n");
 }
 
-/// A task of the planning state: its ID and title, linked to its row when the page shows it, then its
-/// level.
-fn push_plan_row(h: &mut String, row: &PlanRow, scope: Scope<'_>) {
+/// A task of the planning state: its ID and title, written without a link since the page has no row to
+/// point at, then its level.
+fn push_plan_row(h: &mut String, row: &PlanRow) {
     let name = format!("{} \u{00B7} {}", row.id, row.title);
-    if row.linked {
-        let _ = write!(
-            h,
-            "<a href=\"#{}\">{}</a>",
-            escape(&scope.entry_id(&row.id)),
-            escape(&name)
-        );
-    } else {
-        let _ = write!(h, "<span>{}</span>", escape(&name));
-    }
+    let _ = write!(h, "<span>{}</span>", escape(&name));
     if let Some(level) = &row.level {
         let _ = write!(
             h,
@@ -262,13 +248,11 @@ mod tests {
 
     #[test]
     fn scopes_keep_the_ids_of_two_sets_of_lists_apart() {
-        assert_eq!(SINGLE.entry_id("T-001"), "e-T-001");
         assert_eq!(SINGLE.section_id("work"), "work");
         let prefixed = Scope {
             prefix: "p1-",
             level: 3,
         };
-        assert_eq!(prefixed.entry_id("T-001"), "p1-e-T-001");
         assert_eq!(prefixed.section_id("work"), "p1-work");
     }
 }
