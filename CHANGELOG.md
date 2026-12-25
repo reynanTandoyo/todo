@@ -4,6 +4,10 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.11.0] - 2026-12-25
+
+A new page for all projects. The file format stays version 3.
+
 ### Added
 
 - `done --commit HEAD` refuses another task's commit when workers share one checkout: when the subject of
