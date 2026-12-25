@@ -3538,11 +3538,12 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-11-21, claude-main): answer — Owner 2026-11-21: yes, the page built from this project looks ok for now. Change: Last 7 days shows an entry's summary instead of its title when it has one (T-218).
 
 ### T-345 · Is the drawing of the new all-projects page right? (docs/report-all-mockup.html)
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - type: question
 - about: T-207
 - note (2026-12-25, claude-main): added
+- note (2026-12-25, claude-main): answer — yes: the owner saw the drawing on 2026-12-25 and said to start
 
 ## Ideas
 

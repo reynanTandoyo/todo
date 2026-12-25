@@ -2,7 +2,7 @@
 # DEC-058 · The all-projects page keeps its v0.8 content for now
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-11-26T19:47:14+01:00
 - author: reyna
 - via: reyna - claude fable 5.2
@@ -12,10 +12,13 @@
 - topic: report
 - code: src/report/all.rs
 - related: DEC-036, DEC-055
+- valid-until: 2026-12-25T10:19:55+01:00
+- superseded-by: DEC-086
 - history: 2026-11-26T19:47:14+01:00 reyna via reyna - claude fable 5.2: created
 - history: 2026-11-26T19:47:14+01:00 reyna via reyna - claude fable 5.2: approved
 - history: 2026-11-26T19:51:40+01:00 reyna via reyna - claude fable 5.2: changed — related DEC-036
 - history: 2026-11-26T19:52:40+01:00 reyna via reyna - claude fable 5.2: changed — related DEC-055
+- history: 2026-12-25T10:19:55+01:00 reyna via reyna - claude opus 5.6: superseded — by DEC-086
 
 ## Decision
 
