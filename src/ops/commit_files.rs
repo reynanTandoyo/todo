@@ -9,6 +9,7 @@ use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
 
+use crate::doc::{IdConfig, TaskId};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::scope::{CommitScope, same_path};
 
@@ -247,6 +248,57 @@ fn is_hex_hash(s: &str) -> bool {
     s.len() >= 4 && s.bytes().all(|b| b.is_ascii_hexdigit())
 }
 
+/// The task IDs that a commit subject starts with: the text before the first `:`, split at `,`, when
+/// every trimmed part is an ID (`T-021: work`, `T-021, T-022: work`). Without a `:`, or when a part is
+/// not an ID, the subject belongs to no task (R-SCOPE-7).
+fn subject_ids(subject: &str, ids: &IdConfig) -> Vec<TaskId> {
+    let Some((head, _)) = subject.split_once(':') else {
+        return Vec::new();
+    };
+    let parsed: Option<Vec<TaskId>> = head
+        .split(',')
+        .map(|part| ids.parse_heading_id(part.trim()))
+        .collect();
+    parsed.unwrap_or_default()
+}
+
+/// The commit at HEAD and the newest commit of the task, when HEAD belongs to other tasks only
+/// (R-SCOPE-7).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OtherCommit {
+    pub head: String,
+    pub head_subject: String,
+    pub own: String,
+    pub own_subject: String,
+}
+
+/// Looks at the 50 newest commits of HEAD in `dir` (R-SCOPE-7). When the subject of HEAD names
+/// other tasks only and a later commit names `task`, returns HEAD and that newest commit of `task`;
+/// otherwise, or when git fails, `None`.
+pub fn other_tasks_head(dir: Option<&Path>, task: TaskId, ids: &IdConfig) -> Option<OtherCommit> {
+    let log = git_stdout(dir, &["log", "-n", "50", "--format=%h%x00%s", "HEAD", "--"])?;
+    let text = String::from_utf8_lossy(&log);
+    let commits: Vec<(&str, &str)> = text
+        .lines()
+        .filter_map(|line| line.split_once('\0'))
+        .collect();
+    let &(head, head_subject) = commits.first()?;
+    let head_ids = subject_ids(head_subject, ids);
+    if head_ids.is_empty() || head_ids.contains(&task) {
+        return None;
+    }
+    let &(own, own_subject) = commits
+        .iter()
+        .skip(1)
+        .find(|(_, subject)| subject_ids(subject, ids).contains(&task))?;
+    Some(OtherCommit {
+        head: head.to_string(),
+        head_subject: head_subject.to_string(),
+        own: own.to_string(),
+        own_subject: own_subject.to_string(),
+    })
+}
+
 /// `path`, a path from the top of the repository with `/` separators, as a path relative to the
 /// folder whose position in the repository is `prefix` (`proj/`, or empty at the top itself).
 fn relative_to_folder(prefix: &str, path: &str) -> String {
@@ -264,7 +316,21 @@ fn relative_to_folder(prefix: &str, path: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use super::relative_to_folder;
+    use super::{relative_to_folder, subject_ids};
+    use crate::doc::{IdConfig, TaskId};
+
+    #[test]
+    fn a_subject_names_the_tasks_it_starts_with() {
+        let ids = IdConfig::default();
+        assert_eq!(subject_ids("T-021: work", &ids), vec![TaskId(21)]);
+        assert_eq!(
+            subject_ids("T-021, T-022: work", &ids),
+            vec![TaskId(21), TaskId(22)]
+        );
+        assert!(subject_ids("Release 1.2.0: notes", &ids).is_empty());
+        assert!(subject_ids("T-021 work", &ids).is_empty());
+        assert!(subject_ids("fix T-021: work", &ids).is_empty());
+    }
 
     #[test]
     fn repository_paths_become_paths_of_the_folder_of_todo_md() {

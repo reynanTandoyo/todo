@@ -10,9 +10,12 @@ use crate::cli::{
     CheckState, CommandKind, CommandMeta, Context, edit_one_task, report_task_ready_checked,
     resolve_opt_text_arg,
 };
+use crate::doc::EntryKind;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{FoundTodo, verify_folder};
-use crate::ops::commit_files::{resolve_commit, scope_of_commit, worktree_differences};
+use crate::ops::commit_files::{
+    OtherCommit, other_tasks_head, resolve_commit, scope_of_commit, worktree_differences,
+};
 use crate::ops::identity::done_by;
 use crate::ops::scope::{CommitScope, check_done_commit, check_done_committed};
 use crate::ops::verify::{self, CheckOutcome};
@@ -29,7 +32,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "done",
     summary: "Mark a task done",
     kind: CommandKind::Write,
-    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
+    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
     examples: &[
         "todo done T-012 --agent agent-1",
         "todo done T-012 --agent agent-1 --note \"all checks pass\" --commit HEAD",
@@ -118,6 +121,14 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         (None, Some(old)) => Some(resolve_commit(old, git_dir)?),
         (None, None) => None,
     };
+    // R-SCOPE-7: in a shared checkout HEAD may be the commit another worker has just made.
+    let head_given = args
+        .commit
+        .as_deref()
+        .is_some_and(|raw| raw.trim().eq_ignore_ascii_case("HEAD"));
+    if head_given && !ctx.force {
+        refuse_other_tasks_head(&found, &cfg, &args.task, git_dir)?;
+    }
     let reuses_recorded = match (resolved_commit.as_deref(), recorded.as_deref()) {
         (Some(new), Some(old)) => new.starts_with(old) || old.starts_with(new),
         _ => false,
@@ -186,6 +197,44 @@ fn recorded_commit(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Resu
         .and_then(|task| task.field_value("commit"))
         .map(|commit| commit.trim().to_string())
         .filter(|commit| !commit.is_empty()))
+}
+
+/// Refuses `--commit HEAD` when HEAD is the commit of other tasks and one of the newest 50 commits is
+/// the task's own (R-SCOPE-7), before any command runs; the message names both commits. A task that is
+/// not found, or an entry that is not a task, is left to the change itself.
+fn refuse_other_tasks_head(
+    found: &FoundTodo,
+    cfg: &OpsConfig,
+    task_input: &str,
+    dir: Option<&Path>,
+) -> Result<()> {
+    let bytes = read_file_with_snapshot(&found.path)?.bytes;
+    let doc = parse_doc_for_write(&bytes, &file_label(&found.path), cfg)?;
+    let Ok(task) = resolve_task_in_doc(&doc, task_input) else {
+        return Ok(());
+    };
+    if task.kind() != EntryKind::Task {
+        return Ok(());
+    }
+    let id = cfg.id_config.format_id(task.id);
+    let Some(other) = other_tasks_head(dir, task.id, &cfg.id_config) else {
+        return Ok(());
+    };
+    let OtherCommit {
+        head,
+        head_subject,
+        own,
+        own_subject,
+    } = other;
+    Err(TodoError::new(
+        ErrorCode::BadValue,
+        format!(
+            "HEAD is {head}, the commit of another task (\"{head_subject}\"); the newest commit of {id} is {own} (\"{own_subject}\"): pass --commit {own}, or --commit {head} to record HEAD all the same"
+        ),
+    )
+    .with_task(id)
+    .with_detail("head_commit", serde_json::json!(head))
+    .with_detail("own_commit", serde_json::json!(own)))
 }
 
 /// The files of the task's folder that the commit `commit` does not hold (R-SCOPE-3), asked of git
