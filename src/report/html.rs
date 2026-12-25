@@ -11,9 +11,6 @@ use std::fmt::Write as _;
 
 use crate::report::model::{AreaCount, LevelCount, LevelCounts, Page, PlanRow, Planning};
 
-/// The old stylesheet (`style.css`). No page copies it any more; T-341 removes it.
-pub const STYLE: &str = include_str!("style.css");
-
 /// Where a set of lists sits on a page. `prefix` goes in front of every anchor ID, so that two sets of
 /// lists on one page do not clash; `level` is the heading level of their sections.
 #[derive(Debug, Clone, Copy)]
@@ -261,14 +258,6 @@ mod tests {
             escape("<script>alert(\"x\" & 'y')</script>"),
             "&lt;script&gt;alert(&quot;x&quot; &amp; &#39;y&#39;)&lt;/script&gt;"
         );
-    }
-
-    #[test]
-    fn style_has_light_dark_and_narrow_rules() {
-        assert!(STYLE.contains("prefers-color-scheme: dark"));
-        assert!(STYLE.contains("max-width: 600px"));
-        assert!(!STYLE.contains("@import"));
-        assert!(!STYLE.contains("url("));
     }
 
     #[test]
