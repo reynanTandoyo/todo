@@ -9,7 +9,7 @@ use std::path::Path;
 use chrono::{DateTime, FixedOffset, NaiveDate};
 
 use crate::error::Result;
-use crate::ops::{file_label, read_optional_archive};
+use crate::ops::read_optional_archive;
 use crate::register::Project;
 use crate::register::overview::{ProblemJson, load_todo_doc};
 use crate::report::page::needs::Need;
@@ -155,8 +155,7 @@ fn read_project(todo_path: &Path, now: DateTime<FixedOffset>) -> Result<(Shown, 
         );
     }
 
-    let data =
-        crate::report::page::build(&doc, archive.as_ref(), &cfg, now, &file_label(todo_path));
+    let data = crate::report::page::build(&doc, archive.as_ref(), &cfg, now);
     let html = crate::report::page::html::render(&data);
     let done_last_week = data
         .recent

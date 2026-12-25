@@ -57,15 +57,13 @@ pub struct PageData {
 }
 
 /// Builds the page from the task list, its archive when there is one, the configuration and the
-/// clock. `_file_label` is no longer read: the planner's part does not name `TODO.md`, and the callers
-/// still pass the name.
+/// clock.
 #[must_use]
 pub fn build(
     doc: &Document,
     archive: Option<&Document>,
     cfg: &OpsConfig,
     now: DateTime<FixedOffset>,
-    _file_label: &str,
 ) -> PageData {
     let ctx = Ctx {
         doc,

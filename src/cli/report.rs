@@ -103,7 +103,6 @@ fn run_with_opener(
         loaded.archive.as_ref(),
         &cfg,
         current_time(),
-        &loaded.file_label,
     );
     let html = crate::report::page::html::render(&data);
 

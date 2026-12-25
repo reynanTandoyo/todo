@@ -693,7 +693,7 @@ mod tests {
         let doc = Document::parse_bytes(text.as_bytes()).unwrap();
         let cfg = OpsConfig::default();
         let now = DateTime::parse_from_rfc3339("2026-11-21T15:00:00+01:00").unwrap();
-        let page = crate::report::page::build(&doc, None, &cfg, now, "TODO.md");
+        let page = crate::report::page::build(&doc, None, &cfg, now);
 
         assert_eq!(&page.chain_steps[..2], ["<b>this task</b>", "\u{2026}"]);
         for entry in &page.tree.other[..3] {
