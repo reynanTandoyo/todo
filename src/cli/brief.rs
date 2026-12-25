@@ -15,7 +15,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "brief",
     summary: "Print the work order of a task: goals above it, files, steps, check, finish commands",
     kind: CommandKind::Read,
-    details: "Prints one work order for a task, so a worker reads one text and starts (R-DETAIL-3): the goals of the milestones above the task, from the top down (R-MILE-4); its ID, title and why; the files to read (`read`); the files it may change (`files`), with the sentence that no other file may be changed; the numbered steps; the `verify` command and whether `done` runs it; for each dependency that is done its done note and commit; and the commands to finish (commit only the listed files, then `todo done <ID> --commit HEAD`) and to give up (`todo stuck <ID> --note`), with the agent name from `--agent` or `TODO_AGENT`, or a placeholder. `next --claim --brief` and `claim --brief` print the same after the claim. Takes a task ID or part of its title; a milestone, question or idea is refused (`BAD_VALUE`). `--json` returns the same parts (`todo.brief.v1`). Reads only; takes no lock.",
+    details: "Prints one work order for a task, so a worker reads one text and starts (R-DETAIL-3): the goals of the milestones above the task, from the top down (R-MILE-4); its ID, title and why; the files to read (`read`); the files it may change (`files`), with the sentence that no other file may be changed; the numbered steps; the task's own notes, newest last (the newest 10, without the automatic note added); the `verify` command and whether `done` runs it; for each dependency that is done its done note and commit; and the commands to finish (commit only the listed files, then `todo done <ID> --commit HEAD`) and to give up (`todo stuck <ID> --note`), with the agent name from `--agent` or `TODO_AGENT`, or a placeholder. `next --claim --brief` and `claim --brief` print the same after the claim. Takes a task ID or part of its title; a milestone, question or idea is refused (`BAD_VALUE`). `--json` returns the same parts (`todo.brief.v1`). Reads only; takes no lock.",
     examples: &[
         "todo brief T-021 --agent worker-1",
         "todo brief T-021 --json",
@@ -100,6 +100,27 @@ pub(crate) fn write_brief(out: &mut Output, brief: &BriefJson) {
         out.write_line("Steps:");
         for (number, step) in brief.steps.iter().enumerate() {
             out.write_line(&format!("{}. {step}", number + 1));
+        }
+    }
+    out.write_line("");
+
+    if brief.notes.is_empty() {
+        out.write_line("Notes: none.");
+    } else {
+        out.write_line("Notes (newest last):");
+        if brief.notes_left_out > 0 {
+            let word = if brief.notes_left_out == 1 {
+                "note"
+            } else {
+                "notes"
+            };
+            out.write_line(&format!(
+                "({} older {word} left out; todo show {} prints them)",
+                brief.notes_left_out, brief.id
+            ));
+        }
+        for note in &brief.notes {
+            out.write_line(&format!("- {}, {}: {}", note.date, note.agent, note.text));
         }
     }
     out.write_line("");

@@ -7,10 +7,13 @@
 use serde::Serialize;
 
 use crate::cli::help::update::powershell_quote;
-use crate::doc::{Document, Status, Task};
+use crate::doc::{Document, Note, Status, Task};
 use crate::ops::config::{OpsConfig, VerifyWhen};
-use crate::ops::read::{MilestoneRefJson, milestone_chain_json};
+use crate::ops::read::{MilestoneRefJson, NoteJson, milestone_chain_json};
 use crate::ops::scope::raw_entries;
+
+/// How many of the task's notes a work order prints at most, the newest ones (R-DETAIL-3).
+const MAX_NOTES: usize = 10;
 
 /// The work order of one task, as `todo brief --json` returns it (`todo.brief.v1`).
 #[derive(Debug, Clone, Serialize)]
@@ -30,6 +33,11 @@ pub struct BriefJson {
     pub files: Vec<String>,
     /// The numbered steps, without their numbers (`R-DETAIL-1`); empty when none are written.
     pub steps: Vec<String>,
+    /// The task's own notes, newest last, without the automatic note added; at most the 10 newest
+    /// (R-DETAIL-3).
+    pub notes: Vec<NoteJson>,
+    /// How many older notes are left out of notes.
+    pub notes_left_out: usize,
     /// The check and when todo runs it; `null` when the task has no `verify` line (`R-VERIFY-1`).
     pub verify: Option<VerifyJson>,
     /// The finished dependencies, in the order of `depends`, each with its done note and commits.
@@ -89,6 +97,7 @@ pub fn build_brief(
         .map(|value| raw_entries(value).map(str::to_string).collect())
         .unwrap_or_default();
     let commands = commands_of(&id, &task.title, &files, agent);
+    let (notes, notes_left_out) = notes_of(task);
     BriefJson {
         id,
         title: task.title.clone(),
@@ -102,6 +111,8 @@ pub fn build_brief(
         read: task.read_paths(),
         files,
         steps: task.steps.clone(),
+        notes,
+        notes_left_out,
         verify: verify_of(task, cfg),
         finished_dependencies: finished_dependencies(doc, archive, task, cfg),
         commands,
@@ -126,6 +137,28 @@ fn verify_of(task: &Task, cfg: &OpsConfig) -> Option<VerifyJson> {
         command: command.to_string(),
         runs,
     })
+}
+
+/// The newest notes of the task, newest last, and how many older ones are left out (R-DETAIL-3).
+/// The automatic note added is never counted.
+fn notes_of(task: &Task) -> (Vec<NoteJson>, usize) {
+    let written: Vec<&Note> = task
+        .notes
+        .iter()
+        .filter(|note| note.text != "added")
+        .collect();
+    let left_out = written.len().saturating_sub(MAX_NOTES);
+    let notes = written
+        .iter()
+        .skip(left_out)
+        .map(|note| NoteJson {
+            date: note.date_raw.clone(),
+            agent: note.agent.clone(),
+            text: note.text.clone(),
+            line: note.line + 1,
+        })
+        .collect();
+    (notes, left_out)
 }
 
 /// The dependencies of `task` that are done, in the order of `depends` (`R-DETAIL-3`).

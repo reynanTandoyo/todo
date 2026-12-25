@@ -42,6 +42,8 @@ expression: json
         "title": "Lighting"
       }
     ],
+    "notes": [],
+    "notes_left_out": 0,
     "read": [
       "src/light.h",
       "docs"
