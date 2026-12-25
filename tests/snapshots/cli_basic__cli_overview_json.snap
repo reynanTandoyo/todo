@@ -286,7 +286,7 @@ expression: ok_json
         "summary": "Show resolved TODO.md, repo root, state folder, lock status, and task counts"
       }
     ],
-    "version": "1.9.0"
+    "version": "1.10.0"
   },
   "ok": true,
   "schema": "todo.overview.v1",

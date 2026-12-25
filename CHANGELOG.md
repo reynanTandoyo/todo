@@ -4,6 +4,10 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.10.0] - 2026-12-25
+
+GitHub issue 17. The file format stays version 3.
+
 ### Added
 
 - `todo brief`, `claim --brief` and `next --claim --brief` print the task's own notes in a "Notes" part,
