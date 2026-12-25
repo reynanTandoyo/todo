@@ -4,6 +4,13 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+### Added
+
+- `todo brief`, `claim --brief` and `next --claim --brief` print the task's own notes in a "Notes" part,
+  newest last, so a worker sees a hand-over another agent left with `todo note`. The automatic note
+  `added` is left out; with more than 10 notes the newest 10 are printed and a line says how many are
+  left out. `--json` adds `notes` and `notes_left_out` (`R-DETAIL-3`, GitHub issue 17).
+
 ## [1.9.0] - 2026-12-18
 
 GitHub issues 15 and 16. The file format stays version 3; `todo.toml` gets two settings.

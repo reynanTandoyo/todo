@@ -1553,9 +1553,13 @@ todo next --claim --max-difficulty 1 --brief --agent worker-1
   3. the files to read (`read`);
   4. the files it may change (`files`), with the sentence that no other file may be changed;
   5. the numbered steps;
-  6. the `verify` command, and whether `done` runs it (`verify_when`, R-VERIFY-1, R-VERIFY-2);
-  7. for each dependency that is done, its done note and its commit (a dropped one has neither, so it is left out);
-  8. the exact commands to finish — commit only the listed files, then
+  6. the task's own notes (from v1.10, GitHub issue 17), newest last, each with its date and agent, so
+     a worker sees a hand-over another agent left with `todo note`. The automatic note `added` is left
+     out. At most the 10 newest are printed, never shortened, after a line that says how many older
+     ones are left out and that `todo show` prints them;
+  7. the `verify` command, and whether `done` runs it (`verify_when`, R-VERIFY-1, R-VERIFY-2);
+  8. for each dependency that is done, its done note and its commit (a dropped one has neither, so it is left out);
+  9. the exact commands to finish — commit only the listed files, then
      `todo done <ID> --commit HEAD --agent <name>` — and to give up —
      `todo stuck <ID> --note "<problem>" --agent <name>` — with the ID and the agent name filled in
      (from `--agent` or `TODO_AGENT`; a placeholder when there is none).

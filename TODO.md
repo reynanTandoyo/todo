@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.8.1 -->
+<!-- todo-tool: 1.9.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -3198,6 +3198,64 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-18, claude-main): added
 - note (2026-12-18, phase-T-331-claude): verify deferred
 - note (2026-12-18, phase-T-331-claude): done — The worker rules now name set --add-files, and the planner rules name shared_files, the file-sharing rule and verify_jobs; the worker text is 9 lines, within its 10-line limit.
+
+### T-332 · GitHub issue 17: a work order shows the notes left on its task
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: todo brief, claim --brief and next --claim --brief print the task's own notes, newest last and at most the 10 newest, so a worker that starts from its work order sees every hand-over another agent left for it.
+- why: GitHub issue 17, filed against todo 1.9.0
+- summary: A worker starts from a printed work order, but notes that other workers had left on the task were missing from it, so a hand-over could be overlooked. The work order now shows these notes.
+- note (2026-12-25, claude-main): added
+
+### T-333 · todo brief prints the task's own notes, newest last, at most 10 (issue 17)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: cli
+- milestone: T-332
+- why: GitHub issue 17: a hand-over written with todo note was only in todo show, so a worker started from its work order never saw it
+- summary: The work order of a task shows the notes that others left on it, so no hand-over is overlooked.
+- files: src/ops/brief.rs, src/cli/brief.rs, tests/snapshots/cmd_brief__brief_json.snap
+- read: docs/requirements.md, docs/json.md, src/ops/read.rs, tests/cmd_brief.rs
+- steps:
+  1. Read item 6 of R-DETAIL-3 in docs/requirements.md first; it is what this task builds.
+  2. In src/ops/brief.rs change the import `use crate::ops::read::{MilestoneRefJson, milestone_chain_json};` to `use crate::ops::read::{MilestoneRefJson, NoteJson, milestone_chain_json};` and add below the imports: `/// How many of the task's notes a work order prints at most, the newest ones (R-DETAIL-3).` `const MAX_NOTES: usize = 10;`.
+  3. In `pub struct BriefJson`, directly after the field `steps`, add two fields: `/// The task's own notes, newest last, without the automatic note added; at most the 10 newest (R-DETAIL-3).` `pub notes: Vec<NoteJson>,` and `/// How many older notes are left out of notes.` `pub notes_left_out: usize,`.
+  4. Below the function `verify_of` add `/// The newest notes of the task, newest last, and how many older ones are left out (R-DETAIL-3). The automatic note added is never counted.` `fn notes_of(task: &Task) -> (Vec<NoteJson>, usize)`. In it, collect `let written: Vec<&Note> = task.notes.iter().filter(|note| note.text != "added").collect();` (import `Note` from `crate::doc`; it is the type of the items of `task.notes`), then `let left_out = written.len().saturating_sub(MAX_NOTES);`, and return the notes after `.skip(left_out)` mapped to `NoteJson { date: note.date_raw.clone(), agent: note.agent.clone(), text: note.text.clone(), line: note.line + 1 }`, with `left_out`. If `Note` is not exported by `crate::doc`, write the filter without naming the type (`Vec<_>`).
+  5. In `build_brief`, before `BriefJson {`, add `let (notes, notes_left_out) = notes_of(task);` and in the struct value add `notes,` and `notes_left_out,` directly after `steps: task.steps.clone(),`.
+  6. In `write_brief` of src/cli/brief.rs, directly after the block that prints the steps and its `out.write_line("");`, and before `match &brief.verify`, print the notes: when `brief.notes` is empty, the line `Notes: none.`; otherwise the line `Notes (newest last):`, then, only when `brief.notes_left_out > 0`, the line `({N} older notes left out; todo show {ID} prints them)` with `{N}` = `brief.notes_left_out`, `{ID}` = `brief.id`, and the word `note` instead of `notes` when N is 1, then for each note the line `- {date}, {agent}: {text}`. After either form write one empty line with `out.write_line("");`.
+  7. In `META.details` of src/cli/brief.rs, replace `the numbered steps; the `verify` command` with `the numbered steps; the task's own notes, newest last (the newest 10, without the automatic note added); the `verify` command`. Do not change `META.summary`.
+  8. In tests/snapshots/cmd_brief__brief_json.snap add the two new keys by hand, in alphabetical order, directly after the array `"milestones": [ … ],` and before `"read": [`: the line `    "notes": [],` and the line `    "notes_left_out": 0,` (4 spaces, as the lines around them).
+  9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: The text of todo brief has a Notes part between the steps and the verify line with the 10 newest notes, newest last, without the automatic added note, and says how many older ones are left out; --json has notes and notes_left_out; the snapshot matches.
+- verify: cargo test --all-features --test cmd_brief
+- reqs: R-DETAIL-3
+- note (2026-12-25, claude-main): added
+
+### T-334 · Tests for the notes in the work order (issue 17)
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: testing
+- milestone: T-332
+- why: GitHub issue 17 asks for a test that a note added by another agent appears in the work order
+- summary: Automatic tests make sure that notes left on a task always reach the worker who starts it.
+- files: tests/cmd_brief_notes.rs
+- read: docs/requirements.md, tests/cmd_brief.rs, tests/common/mod.rs, src/cli/brief.rs
+- steps:
+  1. Read item 6 of R-DETAIL-3 in docs/requirements.md first; another task builds it in src/ops/brief.rs and src/cli/brief.rs at the same time. This task only writes its tests, so they fail until both have landed; do not change any file in src.
+  2. Create tests/cmd_brief_notes.rs. First line: `//! CLI tests for the notes in the work order of todo brief (R-DETAIL-3, GitHub issue 17). Every fixture is invented (TEST-4).` Then `mod common;` and the same helpers as in tests/cmd_brief.rs, copied: `run`, `text_of` and `json_of`; use `setup_proj` from common to create the project. Import only what you use.
+  3. Add a constant `WORK`, written like the one in tests/cmd_brief.rs (first the line `<!-- TEST FIXTURE: invented data, not a real task list -->`, then `<!-- todo-format: 3 -->`, a title and `## Work`), with one task: `### T-001 · Stop button ends running calls`, `- status: open`, `- owner: —`, `- priority: P1 · difficulty: 2`, `- why: a stopped run must not go on`, `- note (2026-11-20, planner): added`.
+  4. Test `a_note_of_another_agent_is_in_the_work_order`: run `--agent worker-2 note T-001 "wrap every read in this function"`, which must succeed; then the text of `--agent worker-1 brief T-001` contains `Notes (newest last):` and a line that starts with `- ` and ends with `, worker-2: wrap every read in this function`, contains no `planner: added` and no `left out`. The notes come after `Steps: none written.` and before `Verify: none; nothing checks this task.` (compare the positions that `find` returns).
+  5. Test `a_task_with_only_the_added_note_has_no_notes`: the text of `brief T-001` contains `Notes: none.`, and in the JSON of `brief T-001` `data.notes` is an empty array and `data.notes_left_out` is 0.
+  6. Test `notes_are_printed_newest_last`: add the notes `first` and then `second` with `todo note` (agent worker-2); in the text of `brief T-001`, `worker-2: first` comes before `worker-2: second`.
+  7. Test `only_the_ten_newest_notes_are_printed`: build the file from `WORK` plus 12 lines `- note (2026-11-21, worker-2): hand-over NN` with NN from 01 to 12 (use a loop and `{:02}`). The text of `brief T-001` contains `(2 older notes left out; todo show T-001 prints them)`, `hand-over 03` and `hand-over 12`, but not `hand-over 01` or `hand-over 02`. In the JSON `data.notes` has 10 entries, `data.notes[0].text` is `hand-over 03`, `data.notes[9].text` is `hand-over 12`, `data.notes[9].agent` is `worker-2`, `data.notes[9].date` is `2026-11-21`, and `data.notes_left_out` is 2.
+  8. Test `one_note_left_out_is_named_in_the_singular`: the same with 11 notes; the text contains `(1 older note left out; todo show T-001 prints them)`.
+  9. Test `claim_and_next_print_the_notes_too`: after `--agent worker-2 note T-001 "mind the lock"`, the text of `--agent worker-1 next --brief --max-difficulty 5` contains `worker-2: mind the lock`, and so does the text of `--agent worker-1 claim T-001 --brief`.
+  10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: tests/cmd_brief_notes.rs covers another agent's note, no notes, the order, the limit of 10 with its line in plural and singular, the JSON keys, and the work order printed by next and claim.
+- verify: cargo test --all-features --test cmd_brief_notes
+- reqs: R-DETAIL-3
+- note (2026-12-25, claude-main): added
 
 ## Questions
 

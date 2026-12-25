@@ -256,6 +256,8 @@ The work order of one task (the text is the same parts, in the order of `R-DETAI
 is the chain above the task from the top down, as `show` gives it (`R-MILE-4`). `files` is empty
 when no `files` are listed, which means the task may change any file. `verify` is `null` when the
 task has no check; `runs` is `done`, `wave` (`todo verify --wave` runs it) or `never` (`verify = false`).
+`notes` (from 1.10) holds the task's own notes, newest last, in the shape `show` gives them, without the
+automatic note `added` and with at most the 10 newest; `notes_left_out` is how many older ones are missing.
 `finished_dependencies` lists the dependencies that are done, in the order of `depends`, each with
 the text of its latest `done` note and its commits. `commands.finish` is the three lines that commit
 only the listed files and finish the task, and `commands.give_up` is the command that gives it back.
@@ -275,6 +277,10 @@ only the listed files and finish the task, and `commands.give_up` is the command
     "read": ["src/light.h", "docs"],
     "files": ["src/shader.c", "tests/shader test.c"],
     "steps": ["open src/shader.c", "add the diffuse term"],
+    "notes": [
+      { "date": "2026-11-21", "agent": "worker-2", "text": "the light direction is in view space", "line": 58 }
+    ],
+    "notes_left_out": 0,
     "verify": { "command": "cargo test shader", "runs": "done" },
     "finished_dependencies": [
       { "id": "T-020", "title": "Parse the config file", "note": "the parser reads every key", "commit": ["1a2b3c4d"] }
