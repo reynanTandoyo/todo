@@ -3583,6 +3583,26 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-25, phase-T-344-claude): verify deferred
 - note (2026-12-25, phase-T-344-claude): done — Added tests/cmd_done_other_commit.rs with six tests of R-SCOPE-7: refusal and naming, named hash and HEAD hash finishing, --force, HEAD taken for own or no-task subjects, no own commit, and a milestone. fmt and clippy pass; the tests run in TEST and fail until T-343 lands.
 
+### T-346 · All-projects page: a box without a description has no space above its bar
+- status: done
+- owner: claude-main
+- priority: P2 · difficulty: 1 · type: bug · area: report
+- milestone: T-207
+- why: seen on the real page with five projects in LIVE_TEST: only one has a description, and in the other boxes the bar touches the name
+- summary: In a project's box without a description, the progress bar sticks to the project's name. There is now a small gap.
+- files: src/report/index/style.css, docs/report-all-mockup.html
+- read: src/report/index/html.rs
+- steps:
+  1. In both files change the rule .project .desc to margin:2px 0 0 and add the rule .project .seg{margin-top:8px} below it, so the gap above the bar no longer depends on the description.
+- accept: A box without a description has the same gap above its bar as one with a description.
+- verify: cargo test --all-features --lib report::index
+- commit: d4a4c57
+- reqs: R-REPORT-2
+- by: Reynan Henry Tandoyo
+- note (2026-12-25, claude-main): added
+- note (2026-12-25, claude-main): verify deferred
+- note (2026-12-25, claude-main): done — the bar keeps its gap to the name in a box without a description
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
