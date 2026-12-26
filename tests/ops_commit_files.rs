@@ -1,6 +1,7 @@
 //! Tests of `worktree_differences` (R-SCOPE-3): which files inside a folder are not as a commit holds
-//! them, so `done --commit` can refuse a commit that was checked before a later change. Every fixture
-//! is invented and written into a temporary folder with its own git repository.
+//! them, so `done --commit` can refuse a commit that was checked before a later change. Also tests of
+//! the functions for several commits of one task (R-SCOPE-8, R-SCOPE-11). Every fixture is invented
+//! and written into a temporary folder with its own git repository.
 
 mod common;
 
@@ -11,7 +12,11 @@ use tempfile::TempDir;
 
 use common::FIXTURE_MARKER;
 use todo::error::ErrorCode;
-use todo::ops::commit_files::worktree_differences;
+use todo::ops::commit_files::{
+    Uncommitted, resolve_commits, scope_of_commits, uncommitted_files, worktree_differences,
+};
+use todo::ops::config::OpsConfig;
+use todo::ops::scope::CommitScope;
 
 /// The files that the commit check always allows (`TODO.md`, as `done` passes them).
 const ALLOWED: &[&str] = &["TODO.md"];
@@ -192,4 +197,132 @@ fn a_commit_that_starts_with_a_dash_is_refused_as_unknown() {
         .expect_err("a commit that starts with a dash is refused");
     assert_eq!(err.code, ErrorCode::BadValue);
     assert_eq!(err.message, "unknown git commit '--output=x'");
+}
+
+/// The full hash of `HEAD` in `dir`.
+fn head(dir: &Path) -> String {
+    git(dir, &["rev-parse", "HEAD"])
+}
+
+/// The path of the TODO.md of `dir`.
+fn todo_of(dir: &Path) -> PathBuf {
+    dir.join("TODO.md")
+}
+
+/// The scope of `commits` for the TODO.md of `dir`, with the default `always_in_scope`.
+fn scope_of(dir: &Path, commits: &[String]) -> CommitScope {
+    scope_of_commits(&todo_of(dir), &OpsConfig::default(), commits).expect("scope of the commits")
+}
+
+/// The files of a `Changed` scope, sorted.
+fn changed_of(scope: &CommitScope) -> Vec<String> {
+    let CommitScope::Changed { files, .. } = scope else {
+        panic!("expected the commits to change files, got {scope:?}");
+    };
+    let mut files = files.clone();
+    files.sort();
+    files
+}
+
+/// The files of `dir` that the newest of `commits` do not hold on disk, with the default configuration.
+fn uncommitted(dir: &Path, commits: &[String]) -> Vec<Uncommitted> {
+    let scope = scope_of(dir, commits);
+    uncommitted_files(&todo_of(dir), dir, &OpsConfig::default(), &scope, commits)
+        .expect("uncommitted files")
+}
+
+#[test]
+fn several_commits_give_the_files_of_all_of_them() {
+    let tmp = repo();
+    let first = head(tmp.path());
+    write(tmp.path(), "src/b.rs", "pub fn b() {}\n");
+    commit(tmp.path(), &["src/b.rs"], "T-001: add b");
+    let second = head(tmp.path());
+    assert_eq!(
+        changed_of(&scope_of(tmp.path(), std::slice::from_ref(&second))),
+        listed(&["src/b.rs"])
+    );
+    assert_eq!(
+        changed_of(&scope_of(tmp.path(), &[first, second])),
+        listed(&["src/a.rs", "src/b.rs"])
+    );
+    assert!(matches!(scope_of(tmp.path(), &[]), CommitScope::NoCommit));
+}
+
+#[test]
+fn todo_md_and_always_in_scope_files_are_left_out() {
+    let tmp = TempDir::new().expect("tempdir");
+    write(tmp.path(), "TODO.md", &format!("{FIXTURE_MARKER}\n"));
+    write(tmp.path(), "DOSSIER/a.md", "a decision\n");
+    write(tmp.path(), "src/a.rs", "pub fn a() {}\n");
+    git(tmp.path(), &["init", "-q"]);
+    commit(
+        tmp.path(),
+        &["TODO.md", "DOSSIER/a.md", "src/a.rs"],
+        "T-001: start",
+    );
+    let commits = vec![head(tmp.path())];
+    assert_eq!(
+        changed_of(&scope_of(tmp.path(), &commits)),
+        listed(&["src/a.rs"])
+    );
+    let open = OpsConfig {
+        always_in_scope: Vec::new(),
+        ..OpsConfig::default()
+    };
+    let scope =
+        scope_of_commits(&todo_of(tmp.path()), &open, &commits).expect("scope of the commits");
+    assert_eq!(changed_of(&scope), listed(&["DOSSIER/a.md", "src/a.rs"]));
+}
+
+#[test]
+fn a_commit_named_twice_counts_once() {
+    let tmp = repo();
+    let full = head(tmp.path());
+    let short = full[..7].to_string();
+    let twice = vec![short, full.clone()];
+    assert_eq!(
+        resolve_commits(&twice, Some(tmp.path()))
+            .expect("resolve the commits")
+            .len(),
+        1
+    );
+    let with_head = vec!["HEAD".to_string(), full];
+    assert_eq!(
+        resolve_commits(&with_head, Some(tmp.path()))
+            .expect("resolve the commits")
+            .len(),
+        1
+    );
+    assert_eq!(
+        changed_of(&scope_of(tmp.path(), &twice)),
+        listed(&["src/a.rs"])
+    );
+}
+
+#[test]
+fn an_older_commit_does_not_hide_the_newest() {
+    let tmp = repo();
+    let older = head(tmp.path());
+    write(tmp.path(), "src/a.rs", "pub fn a() { version_two(); }\n");
+    commit(tmp.path(), &["src/a.rs"], "T-001: change a");
+    let newer = head(tmp.path());
+    // The disk holds src/a.rs as the newer commit does, so no file is left uncommitted in either order.
+    assert!(uncommitted(tmp.path(), &[older.clone(), newer.clone()]).is_empty());
+    assert!(uncommitted(tmp.path(), &[newer, older]).is_empty());
+}
+
+#[test]
+fn a_changed_file_is_found_with_several_commits() {
+    let tmp = repo();
+    let older = head(tmp.path());
+    write(tmp.path(), "src/b.rs", "pub fn b() {}\n");
+    commit(tmp.path(), &["src/b.rs"], "T-001: add b");
+    let newer = head(tmp.path());
+    write(tmp.path(), "src/a.rs", "pub fn a() { changed(); }\n");
+    assert_eq!(
+        uncommitted(tmp.path(), &[older.clone(), newer.clone()]).len(),
+        1
+    );
+    assert_eq!(uncommitted(tmp.path(), &[newer, older]).len(), 1);
 }

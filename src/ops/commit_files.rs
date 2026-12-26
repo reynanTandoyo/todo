@@ -11,7 +11,11 @@ use std::process::Command;
 
 use crate::doc::{IdConfig, TaskId};
 use crate::error::{ErrorCode, Result, TodoError};
-use crate::ops::scope::{CommitScope, same_path};
+use crate::ops::config::OpsConfig;
+use crate::ops::scope::{CommitScope, path_in_scope, same_path};
+
+/// A file of the folder that the commits of a task do not hold (R-SCOPE-3).
+pub type Uncommitted = String;
 
 /// Runs `git <args>` in `dir`; its standard output when git ran and succeeded, otherwise `None`.
 fn git_stdout(dir: Option<&Path>, args: &[&str]) -> Option<Vec<u8>> {
@@ -67,6 +71,48 @@ pub fn scope_of_commit(
         .map(|name| name.to_string_lossy().into_owned())
         .unwrap_or_default();
     commit_scope(folder, commit, &[todo_name.as_str(), archive_file])
+}
+
+/// The file name of `todo_file`, such as `TODO.md`; empty when it has none.
+fn todo_file_name(todo_file: &Path) -> String {
+    todo_file
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_default()
+}
+
+/// [`scope_of_commit`] for the commits of a task (R-SCOPE-8): the files that all of `commits` changed,
+/// each once, in the order found. `TODO.md`, the archive file and every file that `always_in_scope`
+/// covers (R-SCOPE-11) are left out. Without git in the folder of `todo_file` the answer is
+/// [`CommitScope::NoGit`]; without a commit, [`CommitScope::NoCommit`].
+pub fn scope_of_commits(
+    todo_file: &Path,
+    cfg: &OpsConfig,
+    commits: &[String],
+) -> Result<CommitScope> {
+    let folder = todo_file.parent().filter(|p| !p.as_os_str().is_empty());
+    if !in_git_repository(folder) {
+        return Ok(CommitScope::NoGit);
+    }
+    if commits.is_empty() {
+        return Ok(CommitScope::NoCommit);
+    }
+    let todo_name = todo_file_name(todo_file);
+    let mut files: Vec<String> = Vec::new();
+    for commit in commits {
+        for path in changed_files(folder, commit)? {
+            let always_allowed = same_path(&path, &todo_name)
+                || same_path(&path, &cfg.archive_file)
+                || path_in_scope(&cfg.always_in_scope, &path);
+            if !always_allowed && !files.contains(&path) {
+                files.push(path);
+            }
+        }
+    }
+    Ok(CommitScope::Changed {
+        commits: commits.to_vec(),
+        files,
+    })
 }
 
 /// The files that `commit` changed compared with its first parent (for a root commit, the files it
@@ -191,6 +237,63 @@ pub fn worktree_differences(
     Ok(paths)
 }
 
+/// The commits of `commits` that no other of them contains (`git merge-base --independent`), so the
+/// folder is compared with the newest ones (R-SCOPE-3). One commit is its own newest. Without git's
+/// answer all of them are kept.
+fn newest_of(dir: &Path, commits: &[String]) -> Vec<String> {
+    if commits.len() < 2 || commits.iter().any(|commit| commit.starts_with('-')) {
+        return commits.to_vec();
+    }
+    let mut args = vec!["merge-base", "--independent"];
+    args.extend(commits.iter().map(String::as_str));
+    let newest: Vec<String> = git_stdout(Some(dir), &args)
+        .map(|out| {
+            String::from_utf8_lossy(&out)
+                .lines()
+                .map(str::trim)
+                .filter(|line| !line.is_empty())
+                .map(str::to_string)
+                .collect()
+        })
+        .unwrap_or_default();
+    if newest.is_empty() {
+        commits.to_vec()
+    } else {
+        newest
+    }
+}
+
+/// The files of the folder of `todo_file` that the commits of a task do not hold as they are on disk
+/// (R-SCOPE-3). The folder is compared with the newest of `commits`, and a file counts as held when one
+/// of those commits holds it. `TODO.md` and the archive file are always allowed. `always_in_scope` is
+/// not used here (R-SCOPE-11): a file it covers must still be committed. Empty without git
+/// ([`CommitScope::NoGit`]) or without commits.
+pub fn uncommitted_files(
+    todo_file: &Path,
+    folder: &Path,
+    cfg: &OpsConfig,
+    scope: &CommitScope,
+    commits: &[String],
+) -> Result<Vec<Uncommitted>> {
+    if matches!(scope, CommitScope::NoGit | CommitScope::NoCommit) || commits.is_empty() {
+        return Ok(Vec::new());
+    }
+    let todo_name = todo_file_name(todo_file);
+    let allowed = [todo_name.as_str(), cfg.archive_file.as_str()];
+    let mut lists: Vec<Vec<String>> = Vec::new();
+    for commit in newest_of(folder, commits) {
+        lists.push(worktree_differences(folder, &commit, &allowed)?);
+    }
+    let Some((first, rest)) = lists.split_first() else {
+        return Ok(Vec::new());
+    };
+    Ok(first
+        .iter()
+        .filter(|file| rest.iter().all(|list| list.contains(file)))
+        .cloned()
+        .collect())
+}
+
 /// Resolves and verifies a commit given to `done` or to an `apply` operation (R-WRITE-4, NFR-5), with
 /// `git rev-parse --short` in `dir`: `HEAD` and names become the short hash of their commit, a hash
 /// is kept as given, and a commit git does not know is refused. Without git on `PATH` the trimmed
@@ -245,6 +348,26 @@ pub fn resolve_commit(raw: &str, dir: Option<&Path>) -> Result<String> {
     } else {
         Ok(trimmed.to_string())
     }
+}
+
+/// [`resolve_commit`] for each of `raws`, in order (R-SCOPE-8). A name that gives the same commit as an
+/// earlier one is left out, so the short and the full hash of one commit give one name.
+pub fn resolve_commits(raws: &[String], dir: Option<&Path>) -> Result<Vec<String>> {
+    let mut resolved: Vec<String> = Vec::new();
+    for raw in raws {
+        let name = resolve_commit(raw, dir)?;
+        if !resolved.iter().any(|earlier| same_commit(earlier, &name)) {
+            resolved.push(name);
+        }
+    }
+    Ok(resolved)
+}
+
+/// Whether two names of a commit, as [`resolve_commit`] gives them, name the same commit: both are
+/// hashes and one starts with the other. Names that git did not resolve are never the same.
+fn same_commit(a: &str, b: &str) -> bool {
+    let (a, b) = (a.to_ascii_lowercase(), b.to_ascii_lowercase());
+    is_hex_hash(&a) && is_hex_hash(&b) && (a.starts_with(&b) || b.starts_with(&a))
 }
 
 fn is_hex_hash(s: &str) -> bool {
