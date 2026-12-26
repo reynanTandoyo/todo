@@ -103,3 +103,69 @@ fn set_commit_is_for_done_tasks_only() {
     );
     assert_eq!(read_text(&todo_file), before);
 }
+
+#[test]
+fn set_commit_records_several_commits() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &body("done"));
+    git(&work, &["init", "-q"]);
+    write(&work, "src/a.rs");
+    commit_all(&work, "T-001: the first part");
+    let first = git(&work, &["rev-parse", "HEAD"]);
+    fs::write(work.join("src/a.rs"), "y\n").expect("file");
+    commit_all(&work, "T-001: the second part");
+    let second = git(&work, &["rev-parse", "HEAD"]);
+
+    // One `--commit` for each commit: both are recorded, in the order given.
+    let args = [
+        "set",
+        "T-001",
+        "--agent",
+        "alice",
+        "--commit",
+        first.as_str(),
+        "--commit",
+        second.as_str(),
+    ];
+    let out = run_todo(&home, &work, &args, &[("TODO_TEST_NOW", NOW)]).expect("run todo");
+    assert!(out.status.success(), "{}", stderr_text(&out));
+    let text = read_text(&todo_file);
+    assert!(
+        text.contains(&format!("- commit: {first}, {second}\n")),
+        "{text}"
+    );
+}
+
+#[test]
+fn set_commit_checks_the_files_of_every_commit() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &body("done"));
+    git(&work, &["init", "-q"]);
+    // The first commit changes a file outside the task's files; the second one is inside them.
+    write(&work, "src/other.rs");
+    commit_all(&work, "T-001: a file outside the task");
+    let outside = git(&work, &["rev-parse", "HEAD"]);
+    write(&work, "src/a.rs");
+    commit_all(&work, "T-001: the work in the task's files");
+    let inside = git(&work, &["rev-parse", "HEAD"]);
+
+    let before = read_text(&todo_file);
+    let args = [
+        "set",
+        "T-001",
+        "--agent",
+        "alice",
+        "--commit",
+        outside.as_str(),
+        "--commit",
+        inside.as_str(),
+    ];
+    let out = run_todo(&home, &work, &args, &[("TODO_TEST_NOW", NOW)]).expect("run todo");
+    assert_eq!(out.status.code(), Some(1), "{}", stderr_text(&out));
+    assert!(
+        stderr_text(&out).contains("OUT_OF_SCOPE"),
+        "{}",
+        stderr_text(&out)
+    );
+    assert_eq!(read_text(&todo_file), before);
+}

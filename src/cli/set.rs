@@ -13,7 +13,7 @@ use crate::cli::{
 use crate::doc::Status;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::lock::current_time;
-use crate::ops::commit_files::{resolve_commit, scope_of_commit};
+use crate::ops::commit_files::{resolve_commits, scope_of_commits};
 use crate::ops::scope::{
     ScopeEntry, check_done_commit, declared_files, holders_of, holders_text, outside_folder_reason,
     parse_files, raw_entries, strip_line_suffix, without_shared,
@@ -29,7 +29,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "set",
     summary: "Edit fields or title of a task",
     kind: CommandKind::Write,
-    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. `--add-files <entries> --note <why>` adds entries to files, keeps the ones there and writes the note `files added: <entries> — <why>`; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6). When every entry is listed already, files stays as it is and the note is `files already listed: <entries> — <why>`. For example `todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1`. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
+    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Several commits are given with `--commit` again or separated by commas (R-SCOPE-8). Edits combined `- priority:` lines in place. `--add-files <entries> --note <why>` adds entries to files, keeps the ones there and writes the note `files added: <entries> — <why>`; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6). When every entry is listed already, files stays as it is and the note is `files already listed: <entries> — <why>`. For example `todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1`. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
     examples: &[
         "todo set T-012 --priority P0 --area cli --agent agent-1",
         "todo set T-012 --verify \"cargo test\" --steps @steps.txt --agent agent-1",
@@ -130,10 +130,11 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub verify: Option<String>,
 
-    /// New `commit` of a done task: a hash or `HEAD`; the commit must exist and, when the task has
-    /// `files`, change nothing outside them (`--force` allows it), as for `done --commit`.
-    #[arg(long, value_name = "HASH|HEAD")]
-    pub commit: Option<String>,
+    /// New `commit` of a done task: a hash or `HEAD`; the commits must exist and, when the task has
+    /// `files`, change nothing outside them (`--force` allows it), as for `done --commit`. Several are
+    /// given with `--commit` again or separated by commas (R-SCOPE-8).
+    #[arg(long, value_name = "HASH|HEAD", value_delimiter = ',')]
+    pub commit: Vec<String>,
 
     /// Set any field with `key=value` (repeatable).
     #[arg(long = "field", value_name = "KEY=VALUE")]
@@ -168,7 +169,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         || args.steps.is_some()
         || args.accept.is_some()
         || args.verify.is_some()
-        || args.commit.is_some()
+        || !args.commit.is_empty()
         || !parsed_fields.is_empty()
         || !parsed_unsets.is_empty();
     if !has_any {
@@ -200,9 +201,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         ));
     }
 
-    let resolved_commit = match args.commit.as_deref() {
-        Some(raw) => Some(checked_commit(ctx, &args.task, raw)?),
-        None => None,
+    let resolved_commit = if args.commit.is_empty() {
+        None
+    } else {
+        Some(checked_commits(ctx, &args.task, &args.commit)?)
     };
 
     // `--add-files` (R-SCOPE-6): the new `files` value (`None` when every entry is listed already) and the
@@ -391,13 +393,13 @@ pub(crate) fn remark_entries<'a>(files: &'a str, base: &Path) -> Vec<(&'a str, &
     remarks
 }
 
-/// The full hash of `raw`, after checks like those of `done --commit` (`R-WRITE-4`, `R-SCOPE-2`):
-/// the task is done, the commit exists, and it changed nothing outside the task's `files` unless
-/// `--force` is given.
-fn checked_commit(ctx: &Context, task_input: &str, raw: &str) -> Result<String> {
+/// The full hashes of `raws`, joined with `, `, after checks like those of `done --commit` (`R-WRITE-4`,
+/// `R-SCOPE-2`, `R-SCOPE-8`): the task is done, each commit exists, and together they change nothing
+/// outside the task's `files` unless `--force` is given.
+fn checked_commits(ctx: &Context, task_input: &str, raws: &[String]) -> Result<String> {
     let (found, cfg) = ctx.load_config_with_found()?;
     let git_dir = found.path.parent().filter(|p| !p.as_os_str().is_empty());
-    let commit = resolve_commit(raw, git_dir)?;
+    let commits = resolve_commits(raws, git_dir)?;
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
     let doc = parse_doc_for_write(&bytes, &file_label(&found.path), &cfg)?;
     let task = resolve_task_in_doc(&doc, task_input)?;
@@ -409,9 +411,9 @@ fn checked_commit(ctx: &Context, task_input: &str, raw: &str) -> Result<String> 
         )
         .with_task(id));
     }
-    let scope = scope_of_commit(&found.path, &cfg.archive_file, Some(&commit))?;
+    let scope = scope_of_commits(&found.path, &cfg, &commits)?;
     check_done_commit(task, &cfg, &scope, ctx.force, &id)?;
-    Ok(commit)
+    Ok(commits.join(", "))
 }
 
 /// The new `files` value and the note for `set --add-files` (R-SCOPE-6). The value is `None` when every
