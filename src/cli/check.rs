@@ -112,13 +112,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     }
 
     let count = problems.len();
-    Err(TodoError::new(
-        ErrorCode::BadValue,
-        format!("{count} problem(s) found"),
+    Err(
+        TodoError::new(ErrorCode::BadValue, format!("{count} problem(s) found"))
+            .with_exit_code(ExitCode::Refused)
+            .with_detail("count", json!(count))
+            .with_detail("problems", json!(problems)),
     )
-    .with_exit_code(ExitCode::Refused)
-    .with_detail("count", json!(count))
-    .with_detail("problems", json!(problems)))
 }
 
 /// Runs all `check` validations on the active `TODO.md` and returns `(file_label, problems)`. `all`
@@ -451,14 +450,15 @@ fn warn_verify_lines(
         let Some(line) = task.verify.as_deref() else {
             continue;
         };
-        let files: Vec<&str> = task.files.as_deref().map(raw_entries).into_iter().flatten().collect();
-        let problems = verify_line_warnings(
-            line,
-            base,
-            &files,
-            &cfg.verify_shell,
-            &cfg.verify_refuse,
-        );
+        let files: Vec<&str> = task
+            .files
+            .as_deref()
+            .map(raw_entries)
+            .into_iter()
+            .flatten()
+            .collect();
+        let problems =
+            verify_line_warnings(line, base, &files, &cfg.verify_shell, &cfg.verify_refuse);
         for problem in problems {
             out.warn(format!(
                 "{label}:{}: {}: verify: {problem}",
@@ -482,14 +482,7 @@ type GroupRow = (usize, String, String);
 /// Warns about the rows of one kind of warning (`R-CHECK-3`). When `all` is set, or there are at most
 /// `GROUP_ABOVE` rows, each row is one warning. Otherwise there is one warning with the count, the
 /// first `GROUP_IDS` IDs and the command that lists them all; `hint` comes before that command.
-fn warn_group(
-    out: &mut Output,
-    label: &str,
-    all: bool,
-    rows: &[GroupRow],
-    what: &str,
-    hint: &str,
-) {
+fn warn_group(out: &mut Output, label: &str, all: bool, rows: &[GroupRow], what: &str, hint: &str) {
     if all || rows.len() <= GROUP_ABOVE {
         for (line, id, text) in rows {
             out.warn(format!("{label}:{line}: {id}: {text}"));
@@ -1058,72 +1051,78 @@ fn apply_mechanical_fixes(ctx: &Context, out: &mut Output) -> Result<()> {
     let _ = ctx.require_agent()?;
     let cfg = ctx.load_config()?;
 
-    let write_res = edit_doc_and_write(ctx, &cfg, "check", out, |doc, _archive, _label, _agent, _now| {
-        let mut edits: Vec<LineEdit> = Vec::new();
-        let mut intent = TaskChangeIntent::default();
+    let write_res = edit_doc_and_write(
+        ctx,
+        &cfg,
+        "check",
+        out,
+        |doc, _archive, _label, _agent, _now| {
+            let mut edits: Vec<LineEdit> = Vec::new();
+            let mut intent = TaskChangeIntent::default();
 
-        for task in &doc.tasks {
-            if !doc.blocking_problems_for_task(task.id).is_empty() {
-                continue;
-            }
-            let canonical_id = cfg.id_config.format_id(task.id);
-            let needs_heading = task.raw_id != canonical_id || task.separator != " \u{00b7} ";
-            let needs_status = task.status_line.is_none();
+            for task in &doc.tasks {
+                if !doc.blocking_problems_for_task(task.id).is_empty() {
+                    continue;
+                }
+                let canonical_id = cfg.id_config.format_id(task.id);
+                let needs_heading = task.raw_id != canonical_id || task.separator != " \u{00b7} ";
+                let needs_status = task.status_line.is_none();
 
-            if needs_heading && needs_status {
-                edits.push(LineEdit::replace_range(
-                    task.heading_line..task.heading_line + 1,
-                    vec![
+                if needs_heading && needs_status {
+                    edits.push(LineEdit::replace_range(
+                        task.heading_line..task.heading_line + 1,
+                        vec![
+                            format!("### {canonical_id} \u{00b7} {}", task.title),
+                            "- status: open".to_string(),
+                        ],
+                    ));
+                    intent.modified_ids.insert(task.id);
+                } else if needs_heading {
+                    edits.push(LineEdit::replace_line(
+                        task.heading_line,
                         format!("### {canonical_id} \u{00b7} {}", task.title),
-                        "- status: open".to_string(),
-                    ],
-                ));
-                intent.modified_ids.insert(task.id);
-            } else if needs_heading {
-                edits.push(LineEdit::replace_line(
-                    task.heading_line,
-                    format!("### {canonical_id} \u{00b7} {}", task.title),
-                ));
-                intent.modified_ids.insert(task.id);
-            } else if needs_status {
-                edits.push(LineEdit::insert(
-                    task.heading_line + 1,
-                    vec!["- status: open".to_string()],
-                ));
-                intent.modified_ids.insert(task.id);
+                    ));
+                    intent.modified_ids.insert(task.id);
+                } else if needs_status {
+                    edits.push(LineEdit::insert(
+                        task.heading_line + 1,
+                        vec!["- status: open".to_string()],
+                    ));
+                    intent.modified_ids.insert(task.id);
+                }
             }
-        }
 
-        let doc_text = doc
-            .line_doc
-            .lines
-            .iter()
-            .map(|l| l.text.as_str())
-            .collect::<Vec<_>>()
-            .join("\n");
-        if let ManagedBlockStatus::Outdated {
-            begin_line,
-            end_line,
-        } = check_managed_block_in_text(&doc_text)
-        {
-            let canonical_lines: Vec<String> =
-                RULES_TEXT.trim().lines().map(str::to_string).collect();
-            edits.push(LineEdit::replace_range(
-                begin_line..(end_line - 1),
-                canonical_lines,
-            ));
-        }
+            let doc_text = doc
+                .line_doc
+                .lines
+                .iter()
+                .map(|l| l.text.as_str())
+                .collect::<Vec<_>>()
+                .join("\n");
+            if let ManagedBlockStatus::Outdated {
+                begin_line,
+                end_line,
+            } = check_managed_block_in_text(&doc_text)
+            {
+                let canonical_lines: Vec<String> =
+                    RULES_TEXT.trim().lines().map(str::to_string).collect();
+                edits.push(LineEdit::replace_range(
+                    begin_line..(end_line - 1),
+                    canonical_lines,
+                ));
+            }
 
-        if edits.is_empty() {
-            Ok(DocWritePlan::Unchanged(()))
-        } else {
-            Ok(DocWritePlan::Edits {
-                edits,
-                intent,
-                build_value: Box::new(|_| Ok(())),
-            })
-        }
-    })?;
+            if edits.is_empty() {
+                Ok(DocWritePlan::Unchanged(()))
+            } else {
+                Ok(DocWritePlan::Edits {
+                    edits,
+                    intent,
+                    build_value: Box::new(|_| Ok(())),
+                })
+            }
+        },
+    )?;
 
     if !ctx.dry_run {
         let state = StateDir::from_found(&write_res.found)?;

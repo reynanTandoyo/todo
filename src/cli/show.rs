@@ -8,8 +8,8 @@ use crate::doc::{Document, Task};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::lock::current_time;
 use crate::ops::{
-    LoadedRead, OpsConfig, TaskJson, build_task_json, file_label, milestone_chain_json, questions_about,
-    resolve_task_by_title,
+    LoadedRead, OpsConfig, TaskJson, build_task_json, file_label, milestone_chain_json,
+    questions_about, resolve_task_by_title,
 };
 use crate::output::Output;
 

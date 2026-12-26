@@ -424,7 +424,10 @@ fn format_summary_lines(s: &SummaryJson, project_line: Option<&str>) -> Vec<Stri
     }
 
     if !s.given_back.is_empty() {
-        lines.push(format!("given back to the planner ({}):", s.given_back.len()));
+        lines.push(format!(
+            "given back to the planner ({}):",
+            s.given_back.len()
+        ));
         for g in s.given_back.iter().take(5) {
             let problem = g.reason.as_deref().unwrap_or(NO_REASON);
             lines.push(format!("  {} · {} — {}", g.id, g.title, problem));

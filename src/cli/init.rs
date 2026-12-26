@@ -45,10 +45,7 @@ struct InitJson {
 
 /// Runs `todo init`.
 pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
-    let target = ctx
-        .file
-        .clone()
-        .unwrap_or_else(|| PathBuf::from("TODO.md"));
+    let target = ctx.file.clone().unwrap_or_else(|| PathBuf::from("TODO.md"));
     let label = target.display().to_string();
 
     let title = args.title.trim();

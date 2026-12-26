@@ -97,7 +97,12 @@ pub struct Args {
     pub files: Option<String>,
 
     /// Add these entries to files (comma-separated), keeping the ones there; needs --note (R-SCOPE-6).
-    #[arg(long, value_name = "ENTRIES", conflicts_with = "files", requires = "note")]
+    #[arg(
+        long,
+        value_name = "ENTRIES",
+        conflicts_with = "files",
+        requires = "note"
+    )]
     pub add_files: Option<String>,
 
     /// Why --add-files adds the entries; written as the note "files added: <entries> — <why>".
@@ -310,7 +315,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 /// Prints the warnings about the `verify` line of `task`, after `set` has written it (`R-CHECK-1`):
 /// the same list `check` prints (`verify_line_warnings`), then `try it now: todo verify <ID>` when
 /// there is one. A warning never changes the exit code, and the line stays written.
-pub(crate) fn warn_verify_line(out: &mut Output, todo_path: &Path, cfg: &OpsConfig, task: &TaskJson) {
+pub(crate) fn warn_verify_line(
+    out: &mut Output,
+    todo_path: &Path,
+    cfg: &OpsConfig,
+    task: &TaskJson,
+) {
     let Some(line) = task.verify.as_deref() else {
         return;
     };
@@ -407,7 +417,10 @@ fn checked_commits(ctx: &Context, task_input: &str, raws: &[String]) -> Result<S
     if task.status != Status::Done {
         return Err(TodoError::new(
             ErrorCode::BadValue,
-            format!("--commit corrects the commit of a done task, and {id} is {}", task.status.as_str()),
+            format!(
+                "--commit corrects the commit of a done task, and {id} is {}",
+                task.status.as_str()
+            ),
         )
         .with_task(id));
     }
@@ -428,7 +441,10 @@ fn files_to_add(
     note: &str,
 ) -> Result<(Option<String>, String)> {
     if raw_entries(add).find_map(ScopeEntry::parse).is_none() {
-        return Err(TodoError::new(ErrorCode::Usage, "--add-files names no file"));
+        return Err(TodoError::new(
+            ErrorCode::Usage,
+            "--add-files names no file",
+        ));
     }
     ctx.require_agent()?;
     let (found, cfg) = ctx.load_config_with_found()?;
@@ -528,10 +544,7 @@ fn parse_field_pairs(raw: &[String]) -> Result<Vec<(String, String)>> {
         check_protected_key(&key, false)?;
         let resolved_v = resolve_text_arg(v)?;
         if key == "title" && resolved_v.trim().is_empty() {
-            return Err(TodoError::new(
-                ErrorCode::BadValue,
-                "title cannot be empty",
-            ));
+            return Err(TodoError::new(ErrorCode::BadValue, "title cannot be empty"));
         }
         pairs.push((key, resolved_v));
     }

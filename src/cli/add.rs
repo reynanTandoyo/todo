@@ -15,8 +15,8 @@ use crate::doc::{
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::{
     DocWritePlan, NewTask, OpsConfig, StepsInput, TaskJson, build_task_json,
-    edit_doc_with_found_and_state_and_write, highest_task_number, matching_section_indices, milestone,
-    steps_from_text,
+    edit_doc_with_found_and_state_and_write, highest_task_number, matching_section_indices,
+    milestone, steps_from_text,
 };
 use crate::output::Output;
 use crate::state::IdsState;
@@ -151,15 +151,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let (found, cfg) = ctx.load_config_with_found()?;
 
     // Validate priority, type, area, and required fields before taking the lock.
-    let type_val = resolve_allowed(
-        "type",
-        args.task_type.as_deref(),
-        &extra_fields,
-        &cfg.types,
-    )?;
+    let type_val = resolve_allowed("type", args.task_type.as_deref(), &extra_fields, &cfg.types)?;
     let required = required_for_kind(&cfg.required_fields, type_val.as_deref());
-    let priority_val =
-        resolve_priority(args.priority.as_deref(), &extra_fields, &cfg, required)?;
+    let priority_val = resolve_priority(args.priority.as_deref(), &extra_fields, &cfg, required)?;
     let difficulty_val = resolve_allowed(
         "difficulty",
         args.difficulty.as_deref(),
@@ -346,7 +340,10 @@ fn parse_extra_fields(raw: &[String]) -> Result<Vec<(String, String)>> {
                 format!("invalid --field {item:?}: key cannot be empty"),
             ));
         }
-        if matches!(key.as_str(), "status" | "owner" | "claimed" | "note" | "title") {
+        if matches!(
+            key.as_str(),
+            "status" | "owner" | "claimed" | "note" | "title"
+        ) {
             return Err(TodoError::new(
                 ErrorCode::BadValue,
                 format!("cannot set `{key}` via --field on add"),
@@ -376,11 +373,7 @@ fn resolve_steps(flag: Option<&str>, extra: &[(String, String)]) -> Vec<String> 
     text.map_or_else(Vec::new, steps_from_text)
 }
 
-fn resolve_opt(
-    flag: Option<&str>,
-    extra: &[(String, String)],
-    key: &str,
-) -> Option<String> {
+fn resolve_opt(flag: Option<&str>, extra: &[(String, String)], key: &str) -> Option<String> {
     let raw = flag.or_else(|| {
         extra
             .iter()
@@ -412,10 +405,7 @@ fn resolve_priority(
     match raw {
         Some(val) => Ok(Some(cfg.canonical_priority(&val)?)),
         None => {
-            if required
-                .iter()
-                .any(|f| f.eq_ignore_ascii_case("priority"))
-            {
+            if required.iter().any(|f| f.eq_ignore_ascii_case("priority")) {
                 return Err(TodoError::new(
                     ErrorCode::MissingField,
                     format!(
@@ -444,7 +434,10 @@ fn resolve_allowed(
     let Some(canonical) = allowed.iter().find(|a| a.eq_ignore_ascii_case(&val)) else {
         return Err(TodoError::new(
             ErrorCode::BadValue,
-            format!("invalid {key} '{val}'; expected one of: {}", allowed.join(", ")),
+            format!(
+                "invalid {key} '{val}'; expected one of: {}",
+                allowed.join(", ")
+            ),
         ));
     };
     Ok(Some(canonical.clone()))
@@ -551,8 +544,10 @@ pub(crate) fn find_section(doc: &Document, query: &str) -> Result<usize> {
         )),
         [only] => Ok(*only),
         many => {
-            let matched_names: Vec<&str> =
-                many.iter().map(|&i| doc.sections[i].name.as_str()).collect();
+            let matched_names: Vec<&str> = many
+                .iter()
+                .map(|&i| doc.sections[i].name.as_str())
+                .collect();
             Err(TodoError::new(
                 ErrorCode::AmbiguousSection,
                 format!(
@@ -972,7 +967,10 @@ pub(crate) fn parse_batch_entries(
         for (k, v) in parsed.fields {
             let key = k.trim().to_ascii_lowercase();
             if key.is_empty()
-                || matches!(key.as_str(), "status" | "owner" | "claimed" | "note" | "title")
+                || matches!(
+                    key.as_str(),
+                    "status" | "owner" | "claimed" | "note" | "title"
+                )
             {
                 return Err(TodoError::new(
                     ErrorCode::BadValue,
@@ -1011,12 +1009,8 @@ pub(crate) fn parse_batch_entries(
             .map(sanitize_trimmed_value)
             .filter(|s| !s.is_empty())
             .or_else(|| resolve_opt(None, &extra, "goal"));
-        milestone::check_new_entry_fields(
-            task_type.as_deref(),
-            parent.as_deref(),
-            goal.as_deref(),
-        )
-        .map_err(|e| at_batch_line(e, line_no))?;
+        milestone::check_new_entry_fields(task_type.as_deref(), parent.as_deref(), goal.as_deref())
+            .map_err(|e| at_batch_line(e, line_no))?;
         let why = parsed
             .why
             .as_deref()

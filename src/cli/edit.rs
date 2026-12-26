@@ -53,7 +53,11 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     }
     // A file in a newer format is refused before the editor opens (R-VER-2).
     let before_edit = read_file_with_snapshot(&found.path)?;
-    require_known_format_bytes(&before_edit.bytes, &file_label(&found.path), &ops_cfg.id_config)?;
+    require_known_format_bytes(
+        &before_edit.bytes,
+        &file_label(&found.path),
+        &ops_cfg.id_config,
+    )?;
 
     let state = StateDir::from_found(&found)?;
     let lock_cfg = ops_cfg.lock;

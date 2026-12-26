@@ -7,7 +7,7 @@ use std::process::Command as ProcessCommand;
 use clap::Args as ClapArgs;
 use serde::Serialize;
 
-use crate::cli::add::{add_batch_text, BatchAdded};
+use crate::cli::add::{BatchAdded, add_batch_text};
 use crate::cli::{CommandKind, CommandMeta, Context, load_read};
 use crate::doc::IdConfig;
 use crate::error::{ErrorCode, Result, TodoError};
@@ -157,7 +157,11 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                 added: Vec::new(),
             }
         } else {
-            let raw = batch_lines(&picked, args.priority.as_deref(), args.difficulty.as_deref())?;
+            let raw = batch_lines(
+                &picked,
+                args.priority.as_deref(),
+                args.difficulty.as_deref(),
+            )?;
             add_batch_text(&raw, args.section.as_deref(), ctx, out)?
         };
         Some(batch)
@@ -249,7 +253,11 @@ fn batch_lines(
 
 /// The task title for a comment: its text, cut to [`TITLE_MAX_CHARS`] characters.
 fn title_of(text: &str) -> String {
-    text.chars().take(TITLE_MAX_CHARS).collect::<String>().trim_end().to_string()
+    text.chars()
+        .take(TITLE_MAX_CHARS)
+        .collect::<String>()
+        .trim_end()
+        .to_string()
 }
 
 /// Lower-cased, trimmed text for comparisons.
@@ -338,7 +346,10 @@ fn names_task_id(line: &str, prefix: &str) -> bool {
             .bytes()
             .take_while(u8::is_ascii_digit)
             .count();
-        let before_ok = line[..i].chars().next_back().is_none_or(|c| !is_word_char(c));
+        let before_ok = line[..i]
+            .chars()
+            .next_back()
+            .is_none_or(|c| !is_word_char(c));
         let after_ok = lower[digits_start + digits..]
             .chars()
             .next()
@@ -381,7 +392,13 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
     // Not on PATH (or no usable repository) means the folder walk is used instead.
     let output = ProcessCommand::new("git")
         .current_dir(fs_path(root).as_ref())
-        .args(["ls-files", "-z", "--cached", "--others", "--exclude-standard"])
+        .args([
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+        ])
         .output()
         .ok()?;
     if !output.status.success() {

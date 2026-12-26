@@ -9,7 +9,7 @@ use serde_json::Value;
 
 use crate::cli::{CommandKind, CommandMeta, Context};
 use crate::error::{ErrorCode, ExitCode, Result, TodoError};
-use crate::find::{canonicalize_clean, find_todo, FindOptions, WorktreeMode};
+use crate::find::{FindOptions, WorktreeMode, canonicalize_clean, find_todo};
 use crate::lock::{current_time, is_lease_live};
 use crate::ops::OpsConfig;
 use crate::output::Output;
@@ -94,7 +94,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let abs_todo = make_absolute(&found.path);
     let abs_archive = make_absolute(&archive_path);
 
-    let is_protected = paths_match(&abs_target, &abs_todo) || paths_match(&abs_target, &abs_archive);
+    let is_protected =
+        paths_match(&abs_target, &abs_todo) || paths_match(&abs_target, &abs_archive);
     if !is_protected {
         if out.is_json() {
             out.emit_json_ok(

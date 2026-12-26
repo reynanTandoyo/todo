@@ -346,7 +346,10 @@ mod tests {
     #[test]
     fn steps_quote_the_executable_path_they_are_given() {
         let help = UpdateHelp::new(Some(Path::new("C:\\Tools\\Bü ro's\\todo.exe")));
-        assert_eq!(help.executable.as_deref(), Some("C:\\Tools\\Bü ro's\\todo.exe"));
+        assert_eq!(
+            help.executable.as_deref(),
+            Some("C:\\Tools\\Bü ro's\\todo.exe")
+        );
         let replace = &help.windows.steps[3].commands[1];
         assert_eq!(
             replace,

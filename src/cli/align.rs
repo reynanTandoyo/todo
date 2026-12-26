@@ -21,7 +21,11 @@ pub const META: CommandMeta = CommandMeta {
     summary: "Compare tasks with git history and report mismatches",
     kind: CommandKind::Read,
     details: "Reads the git history of the repository that holds TODO.md and reports: COMMITTED_NOT_DONE (an open, claimed or blocked task whose ID starts a commit subject), DONE_WITHOUT_COMMIT (a done task with no `commit` field and no commit subject starting with its ID) and COMMIT_MISSING (a done task whose `commit` value is not in the repository; `suggested` lists the commits whose subject starts with the task's ID). With `--branch <ref>` it also reports COMMIT_NOT_ON_BRANCH: a done task whose `commit` exists but is not reachable from that branch. Exits 0 with no findings, 1 with findings, and 5 with error code NO_GIT_HISTORY when git is missing, the folder is not a repository, the clone is shallow or there are no commits. Never changes TODO.md.",
-    examples: &["todo align", "todo align --json", "todo align --branch main"],
+    examples: &[
+        "todo align",
+        "todo align --json",
+        "todo align --branch main",
+    ],
 };
 
 /// Arguments for `todo align`.
@@ -95,11 +99,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let mut findings: Vec<Finding> = Vec::new();
     for task in &loaded.doc.tasks {
         // Questions are answered and milestones are closed, not committed (R-GIT-1).
-        if task
-            .task_type
-            .as_deref()
-            .is_some_and(|ty| ty.eq_ignore_ascii_case("question") || ty.eq_ignore_ascii_case("milestone"))
-        {
+        if task.task_type.as_deref().is_some_and(|ty| {
+            ty.eq_ignore_ascii_case("question") || ty.eq_ignore_ascii_case("milestone")
+        }) {
             continue;
         }
         let task_id = loaded.doc.id_config.format_id(task.id);
@@ -312,7 +314,9 @@ fn commits_off_branch(
         .output()
         .map_err(|e| spawn_error(&e))?;
     if !tip.status.success() {
-        return Err(no_history(format!("{branch} is not a branch or commit of this repository")));
+        return Err(no_history(format!(
+            "{branch} is not a branch or commit of this repository"
+        )));
     }
     let present: Vec<&str> = values
         .iter()
@@ -333,7 +337,10 @@ fn commits_off_branch(
         .stdin
         .take()
         .ok_or_else(|| no_history("could not talk to git"))?;
-    let input: String = present.iter().map(|v| format!("{v}^{{commit}}\n")).collect();
+    let input: String = present
+        .iter()
+        .map(|v| format!("{v}^{{commit}}\n"))
+        .collect();
     let writer = std::thread::spawn(move || {
         let _ = stdin.write_all(input.as_bytes());
     });
@@ -352,7 +359,9 @@ fn commits_off_branch(
         .output()
         .map_err(|e| spawn_error(&e))?;
     if !listed.status.success() {
-        return Err(no_history(format!("could not read the history of {branch}")));
+        return Err(no_history(format!(
+            "could not read the history of {branch}"
+        )));
     }
     let reachable: BTreeSet<&str> = std::str::from_utf8(&listed.stdout)
         .unwrap_or_default()

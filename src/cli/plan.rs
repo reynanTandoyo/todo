@@ -290,7 +290,14 @@ fn text_lines(list: &PlanJson, all: bool) -> Vec<String> {
     let rows = list
         .without_level
         .iter()
-        .map(|t| format!("{} · {} — {}", t.id, t.title, t.reason.as_deref().unwrap_or(NO_REASON)))
+        .map(|t| {
+            format!(
+                "{} · {} — {}",
+                t.id,
+                t.title,
+                t.reason.as_deref().unwrap_or(NO_REASON)
+            )
+        })
         .collect();
     push_section(
         &mut lines,

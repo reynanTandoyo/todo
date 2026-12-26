@@ -12,7 +12,9 @@ use crate::cli::add::{
     read_batch_input, resolve_batch_depends,
 };
 use crate::cli::{CommandKind, CommandMeta, Context, resolve_opt_text_arg};
-use crate::doc::{EntryKind, LineEdit, Status, Task, TaskChangeIntent, TaskId, sanitize_trimmed_value};
+use crate::doc::{
+    EntryKind, LineEdit, Status, Task, TaskChangeIntent, TaskId, sanitize_trimmed_value,
+};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::{
     DocWritePlan, OpsConfig, OwnershipDecision, TaskCommand, TaskEditBuilder, TaskJson,
@@ -157,11 +159,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             let ids: Vec<String> = child_ids.iter().map(|(_, text)| text.clone()).collect();
             let mut builder = TaskEditBuilder::new(doc, task);
             if let OwnershipDecision::Forced { previous_owner } = &ownership {
-                builder.add_note(
-                    &date,
-                    agent,
-                    &forced_note_text(META.name, previous_owner),
-                );
+                builder.add_note(&date, agent, &forced_note_text(META.name, previous_owner));
             }
             if task.status != Status::Open {
                 builder.set_status(Status::Open);
@@ -248,7 +246,10 @@ fn check_splittable(task: &Task, id_str: &str) -> Result<()> {
     if kind != EntryKind::Task {
         return Err(TodoError::new(
             ErrorCode::BadValue,
-            format!("task {id_str} is a {}; only a task can be split", kind.as_str()),
+            format!(
+                "task {id_str} is a {}; only a task can be split",
+                kind.as_str()
+            ),
         )
         .with_task(id_str));
     }

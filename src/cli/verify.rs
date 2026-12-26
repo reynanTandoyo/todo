@@ -177,7 +177,10 @@ fn check_one(out: &mut Output, found: &FoundTodo, cfg: &OpsConfig, task_input: &
                     },
                 );
             } else {
-                out.write_line(&format!("{id}: verify passed (output in {})", log.display()));
+                out.write_line(&format!(
+                    "{id}: verify passed (output in {})",
+                    log.display()
+                ));
             }
             Ok(())
         }
@@ -218,7 +221,11 @@ fn check_wave(
 
     // Refused while a worker may still be editing (R-VERIFY-2); `--force` runs anyway.
     let only_ids = resolve_only(&doc, cfg, only)?;
-    let in_scope = |id: &str| only_ids.as_ref().is_none_or(|ids| ids.iter().any(|x| x == id));
+    let in_scope = |id: &str| {
+        only_ids
+            .as_ref()
+            .is_none_or(|ids| ids.iter().any(|x| x == id))
+    };
     let claimed: Vec<String> = doc
         .tasks
         .iter()
@@ -478,7 +485,10 @@ where
                 sender = None;
             }
             let (index, result) = rx.recv().map_err(|_| {
-                TodoError::new(ErrorCode::VerifyNotRun, "a verify run ended without a result")
+                TodoError::new(
+                    ErrorCode::VerifyNotRun,
+                    "a verify run ended without a result",
+                )
             })?;
             running -= 1;
             record(index, result?)?;
@@ -580,7 +590,11 @@ fn report_dry_run(out: &mut Output, key: &str, verb: &str, ids: &[String]) -> Re
     } else if ids.is_empty() {
         out.write_line(&format!("dry run: no task to {verb}"));
     } else {
-        out.write_line(&format!("dry run: would {verb} {} task(s): {}", ids.len(), ids.join(", ")));
+        out.write_line(&format!(
+            "dry run: would {verb} {} task(s): {}",
+            ids.len(),
+            ids.join(", ")
+        ));
     }
     Ok(())
 }
@@ -606,7 +620,10 @@ fn mark_verified(
     }
     let note = args.note.as_deref().map(str::trim).unwrap_or_default();
     if note.is_empty() {
-        return Err(TodoError::new(ErrorCode::Usage, "--note cannot be empty for --mark-verified"));
+        return Err(TodoError::new(
+            ErrorCode::Usage,
+            "--note cannot be empty for --mark-verified",
+        ));
     }
     let before = match args.before.as_deref() {
         Some(input) => Some(resolve_task_in_doc(&doc, input)?.id),
@@ -633,13 +650,21 @@ fn mark_verified(
     } else if ids.is_empty() {
         out.write_line("nothing to mark: no done task matches");
     } else {
-        out.write_line(&format!("marked {} task(s) as verified: {}", ids.len(), ids.join(", ")));
+        out.write_line(&format!(
+            "marked {} task(s) as verified: {}",
+            ids.len(),
+            ids.join(", ")
+        ));
     }
     Ok(())
 }
 
 /// The task's canonical ID and its `verify` command. A task without one has nothing to run.
-fn read_verify_line(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Result<(String, String)> {
+fn read_verify_line(
+    found: &FoundTodo,
+    cfg: &OpsConfig,
+    task_input: &str,
+) -> Result<(String, String)> {
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
     let doc = parse_doc_for_write(&bytes, &file_label(&found.path), cfg)?;
     let task = resolve_task_in_doc(&doc, task_input)?;

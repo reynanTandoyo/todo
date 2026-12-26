@@ -19,19 +19,17 @@ use crate::doc::{
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{FoundTodo, fs_path, synced_folder_warning, verify_folder};
 use crate::lock::{WriteOutcomeFull, current_time, locked_read_modify_write_full};
+use crate::ops::commit_files::{Uncommitted, resolve_commits, scope_of_commits, uncommitted_files};
+use crate::ops::identity::done_by;
+use crate::ops::migrate::PendingMigration;
+use crate::ops::scope::CommitScope;
+use crate::ops::verify::{self, CheckOutcome};
 use crate::ops::{
     DoneCheck, NewTask, OpEnv, OpsConfig, OwnershipDecision, SetChange, StepsInput, TaskCommand,
     TaskOp, VerifyWhen, check_ownership, check_task_writable, file_label, forced_note_text,
     highest_task_number, milestone, parse_doc_for_write, read_optional_archive,
     resolve_task_in_doc, steps_from_text,
 };
-use crate::ops::commit_files::{
-    Uncommitted, resolve_commits, scope_of_commits, uncommitted_files,
-};
-use crate::ops::identity::done_by;
-use crate::ops::migrate::PendingMigration;
-use crate::ops::scope::CommitScope;
-use crate::ops::verify::{self, CheckOutcome};
 use crate::output::Output;
 use crate::state::{IdsState, StateDir};
 use crate::version::RUNNING_VERSION;
@@ -228,8 +226,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             ApplyOp::Done { commit, .. } => {
                 match commit.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
                     Some(text) => {
-                        let raws: Vec<String> =
-                            text.split(',').map(|part| part.trim().to_string()).collect();
+                        let raws: Vec<String> = text
+                            .split(',')
+                            .map(|part| part.trim().to_string())
+                            .collect();
                         resolve_commits(&raws, resolve_dir)
                     }
                     None => Ok(Vec::new()),
@@ -500,10 +500,7 @@ fn resolve_task_ref(raw: &str, refs: &BTreeMap<String, String>) -> Result<String
     }
 }
 
-fn resolve_depends(
-    dep: &DependsValue,
-    refs: &BTreeMap<String, String>,
-) -> Result<String> {
+fn resolve_depends(dep: &DependsValue, refs: &BTreeMap<String, String>) -> Result<String> {
     let mut resolved = Vec::new();
     for tok in dep.tokens() {
         resolved.push(resolve_task_ref(&tok, refs)?);
@@ -692,12 +689,7 @@ fn apply_one_op(
             .lines(&id_str, &date, agent);
 
             let edit = LineEdit::insert(sec.content_end, lines);
-            Ok((
-                "add",
-                id_str,
-                vec![edit],
-                TaskChangeIntent::add_one(new_id),
-            ))
+            Ok(("add", id_str, vec![edit], TaskChangeIntent::add_one(new_id)))
         }
         ApplyOp::Move {
             task: raw_task,
@@ -737,12 +729,7 @@ fn apply_one_op(
             let mut insert_lines = vec![String::new()];
             insert_lines.extend(block_lines);
             edits.push(LineEdit::insert(target_sec.content_end, insert_lines));
-            Ok((
-                "move",
-                id_str,
-                edits,
-                TaskChangeIntent::modify_one(task.id),
-            ))
+            Ok(("move", id_str, edits, TaskChangeIntent::modify_one(task.id)))
         }
         other => {
             let env = OpEnv {
@@ -800,7 +787,12 @@ fn text_or_note<'a>(
     text: &'a Option<String>,
     note: &'a Option<String>,
 ) -> Result<&'a str> {
-    non_empty(op_num, "text", name, text.as_deref().or(note.as_deref()).unwrap_or(""))
+    non_empty(
+        op_num,
+        "text",
+        name,
+        text.as_deref().or(note.as_deref()).unwrap_or(""),
+    )
 }
 
 /// Runs every single-task operation through the shared [`TaskOp`] edits (`ops::task_ops`).
@@ -857,8 +849,18 @@ fn apply_task_op(
                 reason: non_empty(op_num, "note", "block", note)?,
             },
         ),
-        ApplyOp::Unblock { task, note } => (task, TaskOp::Unblock { note: note.as_deref() }),
-        ApplyOp::Reopen { task, note } => (task, TaskOp::Reopen { note: note.as_deref() }),
+        ApplyOp::Unblock { task, note } => (
+            task,
+            TaskOp::Unblock {
+                note: note.as_deref(),
+            },
+        ),
+        ApplyOp::Reopen { task, note } => (
+            task,
+            TaskOp::Reopen {
+                note: note.as_deref(),
+            },
+        ),
         ApplyOp::Note { task, text, note } => (
             task,
             TaskOp::Note {

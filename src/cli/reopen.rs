@@ -14,9 +14,7 @@ pub const META: CommandMeta = CommandMeta {
     summary: "Put a done or dropped task back to open",
     kind: CommandKind::Write,
     details: "Reopens a `done` or `dropped` task, clearing its owner and claim time, and records a required `--note` explaining why.",
-    examples: &[
-        "todo reopen T-012 --note \"regression found in CI\" --agent agent-1",
-    ],
+    examples: &["todo reopen T-012 --note \"regression found in CI\" --agent agent-1"],
 };
 
 /// Arguments for `todo reopen`.
@@ -41,6 +39,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             "--note cannot be empty",
         ));
     }
-    let op = TaskOp::Reopen { note: Some(&reason) };
+    let op = TaskOp::Reopen {
+        note: Some(&reason),
+    };
     run_task_op(ctx, out, META.name, &args.task, &op)
 }

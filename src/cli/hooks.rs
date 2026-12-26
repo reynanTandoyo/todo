@@ -106,8 +106,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         HooksAction::Install => ("install", install_hook_text(old_text)),
         HooksAction::Uninstall => ("uninstall", uninstall_hook_text(old_text)),
     };
-    let new_text = edited
-        .map_err(|msg| TodoError::new(ErrorCode::BadValue, msg).with_file(label.clone()))?;
+    let new_text =
+        edited.map_err(|msg| TodoError::new(ErrorCode::BadValue, msg).with_file(label.clone()))?;
     let new_bytes = new_text.as_bytes();
     // A missing file has nothing to remove, so uninstall does not create one.
     let changed = match old_bytes.as_deref() {

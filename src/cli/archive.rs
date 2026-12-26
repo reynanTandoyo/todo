@@ -8,7 +8,6 @@ use clap::Args as ClapArgs;
 use serde::Serialize;
 
 use crate::atomic::{read_file_with_snapshot, validate_utf8};
-use crate::version::RUNNING_VERSION;
 use crate::cli::{CommandKind, CommandMeta, Context};
 use crate::doc::id::TaskId;
 use crate::doc::{
@@ -27,6 +26,7 @@ use crate::ops::{
 };
 use crate::output::Output;
 use crate::state::{IdsState, StateDir};
+use crate::version::RUNNING_VERSION;
 
 /// Why an entry whose milestone chain does not reach a top-level milestone stays in TODO.md.
 const BROKEN_CHAIN_REASON: &str = "its milestone chain does not reach a top-level milestone (a milestone is missing, is not a milestone, or loops); run todo check";
@@ -244,11 +244,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                 removed_ids: plan.selected.iter().map(|t| t.id).collect(),
                 ..TaskChangeIntent::default()
             };
-            let applied = doc
-                .apply_and_verify(&edits, &intent)
-                .map_err(|e| {
-                    TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(label.clone())
-                })?;
+            let applied = doc.apply_and_verify(&edits, &intent).map_err(|e| {
+                TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(label.clone())
+            })?;
             // The same write adds or raises the tool stamp (R-VER-1).
             let new_bytes = match applied.doc.with_tool_stamp(RUNNING_VERSION).map_err(|e| {
                 TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(label.clone())
@@ -323,11 +321,13 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 /// milestone is finished, nothing in the tree is open, claimed or blocked, and no entry outside the
 /// tree still names one of its entries. Its age is the top-level milestone's age. An entry whose
 /// milestone chain does not reach a top-level one is kept.
-fn plan_archive(doc: &Document, older_than: Option<u64>, now: DateTime<FixedOffset>) -> ArchivePlan<'_> {
+fn plan_archive(
+    doc: &Document,
+    older_than: Option<u64>,
+    now: DateTime<FixedOffset>,
+) -> ArchivePlan<'_> {
     let aged = |task: &Task| {
-        older_than.is_none_or(|days| {
-            task_age_days(task, now).is_some_and(|age| age >= days as i64)
-        })
+        older_than.is_none_or(|days| task_age_days(task, now).is_some_and(|age| age >= days as i64))
     };
 
     let trees: HashMap<TaskId, TreeState> = doc
@@ -473,7 +473,10 @@ fn kept_back_lines(kept: &[KeptBackSummary]) -> Vec<String> {
         return Vec::new();
     }
     let noun = if kept.len() == 1 { "entry" } else { "entries" };
-    let mut lines = vec![format!("kept back {} finished {noun} in TODO.md:", kept.len())];
+    let mut lines = vec![format!(
+        "kept back {} finished {noun} in TODO.md:",
+        kept.len()
+    )];
     for k in kept {
         lines.push(format!(
             "  {} [{}] · {} — {}",
@@ -567,7 +570,10 @@ fn build_updated_archive(
         };
         (Some(snap), arch_doc)
     } else {
-        let initial = format!("{}{eol}# Archive{eol}", format_line_text(CURRENT_FORMAT_VERSION));
+        let initial = format!(
+            "{}{eol}# Archive{eol}",
+            format_line_text(CURRENT_FORMAT_VERSION)
+        );
         let parsed = Document::parse_bytes_with_config(initial.as_bytes(), cfg.id_config.clone())
             .map_err(|e| TodoError::new(ErrorCode::UnsafeFile, e.to_string()))?;
         (None, parsed)
@@ -611,11 +617,9 @@ fn build_updated_archive(
         added_ids: selected.iter().map(|t| t.id).collect(),
         ..TaskChangeIntent::default()
     };
-    let applied = arch_doc
-        .apply_and_verify(&edits, &intent)
-        .map_err(|e| {
-            TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(&cfg.archive_file)
-        })?;
+    let applied = arch_doc.apply_and_verify(&edits, &intent).map_err(|e| {
+        TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(&cfg.archive_file)
+    })?;
     // The archive file carries the same tool stamp as TODO.md (R-VER-1).
     let new_bytes = match applied.doc.with_tool_stamp(RUNNING_VERSION).map_err(|e| {
         TodoError::new(ErrorCode::WriteFailed, e.to_string()).with_file(&cfg.archive_file)

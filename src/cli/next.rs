@@ -221,36 +221,36 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             ignore_own_claim: args.new,
             milestone,
         };
-        let payload = match select_next_task(&loaded.doc, loaded.archive.as_ref(), &filter, now, &cfg)
-        {
-            Some(sel) => NextJson {
-                task: Some(build_task_json(
-                    &loaded.doc,
-                    sel.task,
-                    loaded.archive.as_ref(),
-                    false,
-                    now,
-                    &cfg,
-                )),
-                claimed: false,
-                already_claimed: sel.already_theirs,
-                brief: args.brief.then(|| {
-                    build_brief(
+        let payload =
+            match select_next_task(&loaded.doc, loaded.archive.as_ref(), &filter, now, &cfg) {
+                Some(sel) => NextJson {
+                    task: Some(build_task_json(
                         &loaded.doc,
-                        loaded.archive.as_ref(),
                         sel.task,
+                        loaded.archive.as_ref(),
+                        false,
+                        now,
                         &cfg,
-                        ctx.agent.as_deref(),
-                    )
-                }),
-            },
-            None => NextJson {
-                task: None,
-                claimed: false,
-                already_claimed: false,
-                brief: None,
-            },
-        };
+                    )),
+                    claimed: false,
+                    already_claimed: sel.already_theirs,
+                    brief: args.brief.then(|| {
+                        build_brief(
+                            &loaded.doc,
+                            loaded.archive.as_ref(),
+                            sel.task,
+                            &cfg,
+                            ctx.agent.as_deref(),
+                        )
+                    }),
+                },
+                None => NextJson {
+                    task: None,
+                    claimed: false,
+                    already_claimed: false,
+                    brief: None,
+                },
+            };
         // Read-only: the work order is built, so the documents are not needed any more (T-186).
         loaded.leak_for_exit();
         payload

@@ -158,9 +158,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                 source: args.source.display().to_string(),
                 target: target.display().to_string(),
                 written: write,
-                backup: backup
-                    .filter(|_| write)
-                    .map(|b| b.display().to_string()),
+                backup: backup.filter(|_| write).map(|b| b.display().to_string()),
                 checkbox_lines: converted.checkbox_lines,
                 tasks: converted.tasks,
                 problems: 0,

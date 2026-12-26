@@ -16,7 +16,11 @@ pub const META: CommandMeta = CommandMeta {
     summary: "List saved snapshots of TODO.md",
     kind: CommandKind::Read,
     details: "Lists numbered snapshots recorded before writes (and any detected outside edits). Does not create state files when none exist.",
-    examples: &["todo history", "todo history --limit 10", "todo history --json"],
+    examples: &[
+        "todo history",
+        "todo history --limit 10",
+        "todo history --json",
+    ],
 };
 
 /// Arguments for `todo history`.

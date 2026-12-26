@@ -168,12 +168,13 @@ fn resolve_about(
     cfg: &OpsConfig,
     target: TaskId,
 ) -> Result<String> {
-    let exists = doc.task_by_id(target).is_some()
-        || archive.is_some_and(|a| a.task_by_id(target).is_some());
+    let exists =
+        doc.task_by_id(target).is_some() || archive.is_some_and(|a| a.task_by_id(target).is_some());
     if !exists {
         let id_str = cfg.id_config.format_id(target);
         return Err(
-            TodoError::new(ErrorCode::NotFound, format!("task {id_str} not found")).with_task(id_str),
+            TodoError::new(ErrorCode::NotFound, format!("task {id_str} not found"))
+                .with_task(id_str),
         );
     }
     Ok(cfg.id_config.format_id(target))
@@ -187,7 +188,10 @@ fn idea_insertion_point(doc: &Document, section: &str) -> Result<(usize, bool)> 
         [] => Ok((doc.line_doc.lines.len(), true)),
         [only] => Ok((doc.sections[*only].content_end, false)),
         many => {
-            let matched: Vec<&str> = many.iter().map(|&i| doc.sections[i].name.as_str()).collect();
+            let matched: Vec<&str> = many
+                .iter()
+                .map(|&i| doc.sections[i].name.as_str())
+                .collect();
             Err(TodoError::new(
                 ErrorCode::AmbiguousSection,
                 format!(

@@ -86,9 +86,8 @@ pub fn run(_args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     for warn in warnings {
         out.warn(warn);
     }
-    let (todo_plan, other_plan): (Vec<ProjectUpdate>, Vec<ProjectUpdate>) = updates
-        .into_iter()
-        .partition(|u| u.path == found.path);
+    let (todo_plan, other_plan): (Vec<ProjectUpdate>, Vec<ProjectUpdate>) =
+        updates.into_iter().partition(|u| u.path == found.path);
     let apply = ctx.yes && !ctx.dry_run;
 
     let mut lock_warnings = Vec::new();
@@ -159,12 +158,7 @@ pub fn run(_args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let mut rows = Vec::new();
     let mut project_diff = String::new();
     if rules_block_fixed {
-        rows.push(ProjectRow::new(
-            ItemKind::RulesBlock,
-            &label,
-            &[],
-            apply,
-        ));
+        rows.push(ProjectRow::new(ItemKind::RulesBlock, &label, &[], apply));
     } else if !ctx.yes && !todo_plan.is_empty() {
         rows.push(ProjectRow::new(ItemKind::RulesBlock, &label, &[], false));
     }
@@ -175,7 +169,12 @@ pub fn run(_args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         if ctx.dry_run && ctx.yes {
             project_diff.push_str(&update.diff());
         }
-        rows.push(ProjectRow::new(update.kind, &update.file, &update.events, apply));
+        rows.push(ProjectRow::new(
+            update.kind,
+            &update.file,
+            &update.events,
+            apply,
+        ));
     }
 
     let mut dry_diff = dry_run_diff.unwrap_or_default();

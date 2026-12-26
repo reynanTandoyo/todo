@@ -98,12 +98,8 @@ fn run_with_opener(
     }
 
     let (cfg, loaded) = load_read(ctx, out, false, true)?;
-    let data = crate::report::page::build(
-        &loaded.doc,
-        loaded.archive.as_ref(),
-        &cfg,
-        current_time(),
-    );
+    let data =
+        crate::report::page::build(&loaded.doc, loaded.archive.as_ref(), &cfg, current_time());
     let html = crate::report::page::html::render(&data);
 
     let path = match args.out {
@@ -369,12 +365,9 @@ mod tests {
             Box::new(Captured::default()),
             Box::new(Captured::default()),
         );
-        let err = run_with_opener(
-            args(false, None, false),
-            &ctx_for(&todo),
-            &mut out,
-            &|_| Ok(()),
-        )
+        let err = run_with_opener(args(false, None, false), &ctx_for(&todo), &mut out, &|_| {
+            Ok(())
+        })
         .unwrap_err();
         assert_eq!(err.code, ErrorCode::Usage);
     }
@@ -390,15 +383,10 @@ mod tests {
             Box::new(stdout.clone()),
             Box::new(Captured::default()),
         );
-        run_with_opener(
-            args(true, None, true),
-            &ctx_for(&todo),
-            &mut out,
-            &|path| {
-                opened.borrow_mut().push(path.to_path_buf());
-                Ok(())
-            },
-        )
+        run_with_opener(args(true, None, true), &ctx_for(&todo), &mut out, &|path| {
+            opened.borrow_mut().push(path.to_path_buf());
+            Ok(())
+        })
         .unwrap();
         let opened = opened.into_inner();
         assert_eq!(opened.len(), 1);
@@ -418,12 +406,9 @@ mod tests {
             Box::new(Captured::default()),
             Box::new(Captured::default()),
         );
-        run_with_opener(
-            args(true, None, true),
-            &ctx_for(&todo),
-            &mut out,
-            &|_| Err(io::Error::other("no program")),
-        )
+        run_with_opener(args(true, None, true), &ctx_for(&todo), &mut out, &|_| {
+            Err(io::Error::other("no program"))
+        })
         .unwrap();
         assert!(dir.join(".todo").join(DEFAULT_FILE).is_file());
         assert!(
@@ -459,7 +444,10 @@ mod tests {
         assert!(html.contains("No project is registered yet."), "{html}");
         let printed = String::from_utf8(stdout.0.borrow().clone()).unwrap();
         assert_eq!(printed, format!("{}\n", expected.display()));
-        assert!(!register.exists(), "the report must not create the register");
+        assert!(
+            !register.exists(),
+            "the report must not create the register"
+        );
     }
 
     #[test]

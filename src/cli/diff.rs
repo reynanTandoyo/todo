@@ -44,11 +44,7 @@ struct DiffJson {
 /// Runs `todo diff`.
 pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let from_num = parse_snapshot_number(&args.from)?;
-    let to_num = args
-        .to
-        .as_deref()
-        .map(parse_snapshot_number)
-        .transpose()?;
+    let to_num = args.to.as_deref().map(parse_snapshot_number).transpose()?;
 
     let found = ctx.find_todo(out)?;
     let state = StateDir::from_found(&found)?;

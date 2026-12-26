@@ -18,9 +18,7 @@ pub const META: CommandMeta = CommandMeta {
     summary: "Answer a question and mark it done",
     kind: CommandKind::Write,
     details: "Adds the answer as a note on the question task and marks it `done`. If the question names an entry in its `about` field, that entry is printed after the result, as `show` prints it; with `--json` it is returned under `about`.",
-    examples: &[
-        "todo answer T-012 \"Yes, use exponential backoff capped at 30s\" --agent human",
-    ],
+    examples: &["todo answer T-012 \"Yes, use exponential backoff capped at 30s\" --agent human"],
 };
 
 /// Arguments for `todo answer`.
@@ -64,9 +62,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             "answer text cannot be empty",
         ));
     }
-    let op = TaskOp::Answer {
-        text: &answer_text,
-    };
+    let op = TaskOp::Answer { text: &answer_text };
     let cfg = ctx.load_config()?;
     let res = edit_one_task(ctx, out, META.name, &args.task, &op, &cfg, None)?;
     let about = about_entry(ctx, out, &res.task, &cfg)?;

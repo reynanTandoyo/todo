@@ -84,7 +84,9 @@ pub(crate) fn write_brief(out: &mut Output, brief: &BriefJson) {
     out.write_line("");
 
     if brief.files.is_empty() {
-        out.write_line("Files you may change (files): none listed, so the task may change any file.");
+        out.write_line(
+            "Files you may change (files): none listed, so the task may change any file.",
+        );
     } else {
         out.write_line("Files you may change (files):");
         for path in &brief.files {

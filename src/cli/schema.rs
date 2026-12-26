@@ -253,8 +253,10 @@ fn describe_arg(arg: &Arg) -> ArgumentJson {
     } else if let Some(long) = arg.get_long() {
         format!("--{long}")
     } else {
-        arg.get_short()
-            .map_or_else(|| arg.get_id().as_str().to_string(), |short| format!("-{short}"))
+        arg.get_short().map_or_else(
+            || arg.get_id().as_str().to_string(),
+            |short| format!("-{short}"),
+        )
     };
     let value_name = arg.get_action().takes_values().then(|| {
         arg.get_value_names()
@@ -271,7 +273,11 @@ fn describe_arg(arg: &Arg) -> ArgumentJson {
 }
 
 /// The arguments (`positional == true`) or options of `cmd`, without hidden and global ones.
-fn command_args(cmd: &ClapCommand, globals: &BTreeSet<String>, positional: bool) -> Vec<ArgumentJson> {
+fn command_args(
+    cmd: &ClapCommand,
+    globals: &BTreeSet<String>,
+    positional: bool,
+) -> Vec<ArgumentJson> {
     cmd.get_arguments()
         .filter(|arg| {
             !arg.is_hide_set()

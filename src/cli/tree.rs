@@ -178,9 +178,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             &TreeJson {
                 file: loaded.file_label.clone(),
                 all: args.all,
-                milestone: requested.map(|(milestone_doc, root, _)| {
-                    milestone_doc.id_config.format_id(root.id)
-                }),
+                milestone: requested
+                    .map(|(milestone_doc, root, _)| milestone_doc.id_config.format_id(root.id)),
                 area: areas,
                 milestones,
                 tasks,

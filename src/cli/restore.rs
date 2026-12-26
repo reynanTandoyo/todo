@@ -68,7 +68,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         let new_text = String::from_utf8_lossy(&snap_bytes);
         let diff = TextDiff::from_lines(old_text.as_ref(), new_text.as_ref())
             .unified_diff()
-            .header(&format!("a/{label}"), &format!("b/{label}#{}", entry.number))
+            .header(
+                &format!("a/{label}"),
+                &format!("b/{label}#{}", entry.number),
+            )
             .to_string();
 
         if out.is_json() {

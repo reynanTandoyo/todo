@@ -126,7 +126,11 @@ fn run_tree(task_input: &str, reason: &str, ctx: &Context, out: &mut Output) -> 
     } else {
         out.write_line(&format!("{}: drop ok", task.id));
         if !dropped.is_empty() {
-            out.write_line(&format!("dropped below {}: {}", task.id, dropped.join(", ")));
+            out.write_line(&format!(
+                "dropped below {}: {}",
+                task.id,
+                dropped.join(", ")
+            ));
         }
     }
     Ok(())

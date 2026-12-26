@@ -4,8 +4,7 @@ use clap::Args as ClapArgs;
 
 use crate::cli::{CommandKind, CommandMeta, Context, resolve_text_arg};
 use crate::doc::{
-    CANONICAL_HEADING_SEPARATOR, CANONICAL_NOBODY_OWNER, LineEdit, Status,
-    TaskChangeIntent,
+    CANONICAL_HEADING_SEPARATOR, CANONICAL_NOBODY_OWNER, LineEdit, Status, TaskChangeIntent,
     TaskId, sanitize_trimmed_value,
 };
 use crate::error::{ErrorCode, Result, TodoError};
@@ -157,8 +156,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                 [] => (doc.line_doc.lines.len(), true),
                 [only] => (doc.sections[*only].content_end, false),
                 many => {
-                    let matched: Vec<&str> =
-                        many.iter().map(|&i| doc.sections[i].name.as_str()).collect();
+                    let matched: Vec<&str> = many
+                        .iter()
+                        .map(|&i| doc.sections[i].name.as_str())
+                        .collect();
                     return Err(TodoError::new(
                         ErrorCode::AmbiguousSection,
                         format!(
@@ -171,12 +172,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             };
 
             let mut lines = Vec::new();
-            if insert_at > 0
-                && !doc.line_doc.lines[insert_at - 1]
-                    .text
-                    .trim()
-                    .is_empty()
-            {
+            if insert_at > 0 && !doc.line_doc.lines[insert_at - 1].text.trim().is_empty() {
                 lines.push(String::new());
             }
             if need_section_heading {

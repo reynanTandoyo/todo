@@ -158,7 +158,8 @@ fn run_merge(args: &RunArgs, out: &mut Output) -> Result<()> {
     let merged = match structured_merge(&base, &ours, &theirs)? {
         Some(m) => m,
         None => {
-            let (bytes, conflicts) = git_merge_file(&base, &ours, &theirs, "ours", "base", "theirs")?;
+            let (bytes, conflicts) =
+                git_merge_file(&base, &ours, &theirs, "ours", "base", "theirs")?;
             Merged {
                 bytes,
                 conflicts,
@@ -611,9 +612,7 @@ fn three<'a>(
 fn same_group(a: Option<&Group<'_>>, b: Option<&Group<'_>>) -> bool {
     match (a, b) {
         (None, None) => true,
-        (Some(x), Some(y)) => {
-            x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| same(p, q))
-        }
+        (Some(x), Some(y)) => x.len() == y.len() && x.iter().zip(y.iter()).all(|(p, q)| same(p, q)),
         _ => false,
     }
 }
@@ -721,9 +720,7 @@ fn merge_fields(b: &BlockRef<'_>, o: &BlockRef<'_>, t: &BlockRef<'_>) -> Option<
     let new_notes: Vec<&Line> = pt
         .notes
         .iter()
-        .filter(|n| {
-            !po.notes.iter().any(|x| same(x, n)) && !pb.notes.iter().any(|x| same(x, n))
-        })
+        .filter(|n| !po.notes.iter().any(|x| same(x, n)) && !pb.notes.iter().any(|x| same(x, n)))
         .copied()
         .collect();
     if !new_notes.is_empty() {
@@ -739,11 +736,7 @@ fn merge_fields(b: &BlockRef<'_>, o: &BlockRef<'_>, t: &BlockRef<'_>) -> Option<
 }
 
 /// Last resort for a block both sides changed outside the field model: `git merge-file` on it.
-fn textual_block_merge(
-    b: &BlockRef<'_>,
-    o: &BlockRef<'_>,
-    t: &BlockRef<'_>,
-) -> Result<BlockOut> {
+fn textual_block_merge(b: &BlockRef<'_>, o: &BlockRef<'_>, t: &BlockRef<'_>) -> Result<BlockOut> {
     let (bytes, conflicts) = git_merge_file(
         &lines_to_bytes(b.lines),
         &lines_to_bytes(o.lines),
@@ -792,7 +785,16 @@ fn git_merge_file(
             fs::write(&p, bytes).map_err(|e| io_err("could not write", &p, &e))?;
         }
         let output = ProcessCommand::new("git")
-            .args(["merge-file", "-p", "-L", label_ours, "-L", label_base, "-L", label_theirs])
+            .args([
+                "merge-file",
+                "-p",
+                "-L",
+                label_ours,
+                "-L",
+                label_base,
+                "-L",
+                label_theirs,
+            ])
             .arg(dir.join("ours"))
             .arg(dir.join("base"))
             .arg(dir.join("theirs"))
@@ -942,10 +944,16 @@ fn uninstall(path: &str, out: &mut Output) -> Result<()> {
     check_pattern(path)?;
     let root = repo_root()?;
     let mut changed = false;
-    let o = git_in(Some(&root), &["config", "--local", "--get-regexp", r"^merge\.todo\."])?;
+    let o = git_in(
+        Some(&root),
+        &["config", "--local", "--get-regexp", r"^merge\.todo\."],
+    )?;
     if o.status.success() {
         // Exit status 128 only means the section is already gone.
-        let _ = git_in(Some(&root), &["config", "--local", "--remove-section", "merge.todo"])?;
+        let _ = git_in(
+            Some(&root),
+            &["config", "--local", "--remove-section", "merge.todo"],
+        )?;
         changed = true;
     }
 
@@ -980,6 +988,8 @@ fn report(out: &mut Output, action: &'static str, changed: bool, file: &Path, pa
     } else if changed {
         out.write_line(&format!("merge driver {action} ok ({path})"));
     } else {
-        out.write_line(&format!("merge driver {action}: already up to date ({path})"));
+        out.write_line(&format!(
+            "merge driver {action}: already up to date ({path})"
+        ));
     }
 }

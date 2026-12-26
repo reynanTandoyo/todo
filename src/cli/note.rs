@@ -48,7 +48,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let resolved_text = resolve_text_arg(&raw_text)?;
     let note_text = resolved_text.trim();
     if note_text.is_empty() {
-        return Err(TodoError::new(ErrorCode::Usage, "note text cannot be empty"));
+        return Err(TodoError::new(
+            ErrorCode::Usage,
+            "note text cannot be empty",
+        ));
     }
 
     let (found, cfg) = ctx.load_config_with_found()?;

@@ -15,7 +15,10 @@ pub const META: CommandMeta = CommandMeta {
     summary: "End a manual editing lease on TODO.md",
     kind: CommandKind::Write,
     details: "Ends the active manual editing lease held by the named agent. An expired lease counts as ended. Pass `--force` to end another agent's live lease.",
-    examples: &["todo unlock --agent alice", "todo unlock --agent bob --force"],
+    examples: &[
+        "todo unlock --agent alice",
+        "todo unlock --agent bob --force",
+    ],
 };
 
 /// Arguments for `todo unlock`.

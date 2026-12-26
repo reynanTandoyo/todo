@@ -320,11 +320,7 @@ pub(crate) fn release_session_claims(
                 }
                 builder.clear_owner_if_present();
                 builder.remove_claimed();
-                builder.add_note(
-                    &date,
-                    agent,
-                    &format!("released — session {session} ended"),
-                );
+                builder.add_note(&date, agent, &format!("released — session {session} ended"));
                 let (edits, _) = builder.build();
                 all_edits.extend(edits);
             }

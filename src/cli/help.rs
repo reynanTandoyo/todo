@@ -15,7 +15,13 @@ pub const META: CommandMeta = CommandMeta {
     summary: "Show overview or detailed help for a command",
     kind: CommandKind::Meta,
     details: "Without a topic, lists all available commands. With a command name, shows its description and usage examples. `todo help agents` prints the common agent rules; `todo help worker` and `todo help planner` print the rules of each role (R-AGENT-1).",
-    examples: &["todo help", "todo help help", "todo help agents", "todo help worker", "todo help planner"],
+    examples: &[
+        "todo help",
+        "todo help help",
+        "todo help agents",
+        "todo help worker",
+        "todo help planner",
+    ],
 };
 
 /// Arguments for `todo help`.

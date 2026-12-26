@@ -86,7 +86,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 
             // The promoted task is a task, so it needs a level as `add` requires one (R-LEVEL-1):
             // the one given here, or the one the idea already has. Refused before anything is written.
-            if difficulty.is_none() && task.difficulty.is_none() && cfg.requires_field("difficulty") {
+            if difficulty.is_none() && task.difficulty.is_none() && cfg.requires_field("difficulty")
+            {
                 return Err(TodoError::new(
                     ErrorCode::MissingField,
                     "missing required field `difficulty`; pass --difficulty <level>",

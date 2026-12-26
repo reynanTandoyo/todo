@@ -200,7 +200,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         let wanted: Vec<&str> = args
             .fields
             .as_deref()
-            .map(|raw| raw.split(',').map(str::trim).filter(|k| !k.is_empty()).collect())
+            .map(|raw| {
+                raw.split(',')
+                    .map(str::trim)
+                    .filter(|k| !k.is_empty())
+                    .collect()
+            })
             .unwrap_or_default();
         let task_jsons: Vec<ListTaskJson> = tasks
             .iter()
@@ -358,7 +363,10 @@ fn write_task_line_into(
     if difficulty_width > 0 {
         let difficulty = task.difficulty.as_deref().unwrap_or("-");
         out.push_str(difficulty);
-        push_spaces(out, difficulty_width.saturating_sub(char_len(difficulty)) + 2);
+        push_spaces(
+            out,
+            difficulty_width.saturating_sub(char_len(difficulty)) + 2,
+        );
     }
 
     let status_code = match task.status {
@@ -410,10 +418,7 @@ fn held_back_mark(busy: &[&Task], cfg: &OpsConfig) -> String {
     if busy.is_empty() {
         return String::new();
     }
-    let ids: Vec<String> = busy
-        .iter()
-        .map(|t| cfg.id_config.format_id(t.id))
-        .collect();
+    let ids: Vec<String> = busy.iter().map(|t| cfg.id_config.format_id(t.id)).collect();
     format!("  [held back: files shared with {}]", ids.join(", "))
 }
 

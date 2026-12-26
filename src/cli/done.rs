@@ -112,7 +112,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         return crate::cli::done_shared::run(&args, ctx, out);
     }
     let Some(task_input) = args.tasks.first().map(String::as_str) else {
-        return Err(TodoError::new(ErrorCode::Usage, "todo done needs a task ID"));
+        return Err(TodoError::new(
+            ErrorCode::Usage,
+            "todo done needs a task ID",
+        ));
     };
 
     // Resolve/verify `--commit` before taking the write lock (R-WRITE-4, NFR-5).
@@ -163,28 +166,21 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 
     // The check runs outside the lock (R-LOCK-4); its result is written by the change below.
     let command: String;
-    let (check, state, uncommitted) = match plan_check(
-        ctx,
-        &found,
-        &cfg,
-        &args,
-        task_input,
-        &scope,
-        &before,
-    )? {
-        PlannedCheck::Recorded(check, state) => (check, state, before),
-        PlannedCheck::Run { id, command: text } => {
-            command = text;
-            run_check_before_done(ctx, out, &found, &cfg, task_input, &id, &command)?;
-            // The command may have changed files, so git is asked once more (R-SCOPE-3).
-            let after = uncommitted_files(&found.path, &folder, &cfg, &scope, &commits)?;
-            (
-                DoneCheck::Passed { command: &command },
-                CheckState::Passed,
-                after,
-            )
-        }
-    };
+    let (check, state, uncommitted) =
+        match plan_check(ctx, &found, &cfg, &args, task_input, &scope, &before)? {
+            PlannedCheck::Recorded(check, state) => (check, state, before),
+            PlannedCheck::Run { id, command: text } => {
+                command = text;
+                run_check_before_done(ctx, out, &found, &cfg, task_input, &id, &command)?;
+                // The command may have changed files, so git is asked once more (R-SCOPE-3).
+                let after = uncommitted_files(&found.path, &folder, &cfg, &scope, &commits)?;
+                (
+                    DoneCheck::Passed { command: &command },
+                    CheckState::Passed,
+                    after,
+                )
+            }
+        };
 
     let op = TaskOp::Done {
         note: resolved_note.as_deref(),
