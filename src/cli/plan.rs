@@ -18,15 +18,22 @@ pub const META: CommandMeta = CommandMeta {
     name: "plan",
     summary: "List what the planner still has to give back, split, detail, level or check",
     kind: CommandKind::Read,
-    details: "Lists, in this order, what the planner still has to do before every task can go to a worker (R-LEVEL-2): tasks a worker gave back (`todo stuck`), with the problem and the attempts; tasks above the target level (`target_difficulty`, by default the lowest level), hardest first; tasks at or below the target level that are not ready for lack of detail, with what is missing (R-DETAIL-2); tasks without a difficulty. Two groups are counted apart and do not change the exit code: tasks kept above the target level on purpose with `final` (R-LEVEL-3), and done tasks with a `verify` command and no `verified` line (R-VERIFY-2; not listed while `verify = false`). Each task is listed in the first group it fits. Done, dropped and claimed entries, milestones, ideas and questions are left out. `<milestone>` shows only the entries below it. Exit 0 when the first four groups are empty, 1 otherwise. Reads only; takes no lock.",
+    details: "Lists, in this order, what the planner still has to do before every task can go to a worker (R-LEVEL-2): tasks a worker gave back (`todo stuck`), with the problem and the attempts; tasks above the target level (`target_difficulty`, by default the lowest level), hardest first; tasks at or below the target level that are not ready for lack of detail, with what is missing (R-DETAIL-2); tasks without a difficulty. Two groups are counted apart and do not change the exit code: tasks kept above the target level on purpose with `final` (R-LEVEL-3), and done tasks with a `verify` command and no `verified` line (R-VERIFY-2; not listed while `verify = false`). The text shows the first 5 done tasks that are not verified and counts the rest; `--all` lists every one, and `--json` always has them all (R-CHECK-3). Each task is listed in the first group it fits. Done, dropped and claimed entries, milestones, ideas and questions are left out. `<milestone>` shows only the entries below it. Exit 0 when the first four groups are empty, 1 otherwise. Reads only; takes no lock.",
     examples: &["todo plan", "todo plan T-010", "todo plan --json"],
 };
+
+/// How many done tasks that are not verified the text output lists before it counts the rest
+/// (R-CHECK-3); `--all` lists every one, and `--json` always has them all.
+const UNVERIFIED_SHOWN: usize = 5;
 
 /// Arguments for `todo plan`.
 #[derive(Debug, ClapArgs)]
 pub struct Args {
     /// Show only the entries below this milestone (an ID or a title).
     pub milestone: Option<String>,
+    /// List every done task whose verify command has not passed; without it the text shows the first 5.
+    #[arg(long)]
+    pub all: bool,
 }
 
 /// A task that a worker gave back, with its problem and its attempts (`R-STUCK-1`, group 1).
@@ -186,7 +193,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     if out.is_json() {
         out.emit_json_ok(META.name, &payload);
     } else {
-        for line in text_lines(&payload) {
+        for line in text_lines(&payload, args.all) {
             out.write_line(&line);
         }
     }
@@ -196,9 +203,16 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     Ok(())
 }
 
-/// One section of the text output: its heading with the count, then one row per task. An empty
-/// section is left out. The counted-apart groups say so in the heading (R-LEVEL-2).
-fn push_section(lines: &mut Vec<String>, group: Group, heading: &str, rows: Vec<String>) {
+/// One section of the text output: its heading with the full count, then one row per task. With
+/// `shown` set, only that many rows are printed and the rest are counted in one line (R-CHECK-3). An
+/// empty section is left out. The counted-apart groups say so in the heading (R-LEVEL-2).
+fn push_section(
+    lines: &mut Vec<String>,
+    group: Group,
+    heading: &str,
+    rows: Vec<String>,
+    shown: Option<usize>,
+) {
     if rows.is_empty() {
         return;
     }
@@ -207,12 +221,21 @@ fn push_section(lines: &mut Vec<String>, group: Group, heading: &str, rows: Vec<
     } else {
         ""
     };
-    lines.push(format!("{heading} ({}){apart}:", rows.len()));
-    lines.extend(rows.into_iter().map(|row| format!("  {row}")));
+    let total = rows.len();
+    lines.push(format!("{heading} ({total}){apart}:"));
+    let listed = shown.map_or(total, |n| n.min(total));
+    lines.extend(rows.into_iter().take(listed).map(|row| format!("  {row}")));
+    if listed < total {
+        lines.push(format!(
+            "  \u{2026} and {} more (todo plan --all lists them)",
+            total - listed
+        ));
+    }
 }
 
-/// The text output: the groups in the order of the list, the empty ones left out.
-fn text_lines(list: &PlanJson) -> Vec<String> {
+/// The text output: the groups in the order of the list, the empty ones left out. The done tasks
+/// that are not verified show the first `UNVERIFIED_SHOWN` unless `all` is set (R-CHECK-3).
+fn text_lines(list: &PlanJson, all: bool) -> Vec<String> {
     let mut lines = Vec::new();
     let level = |value: &Option<String>| value.as_deref().unwrap_or("—").to_string();
 
@@ -233,6 +256,7 @@ fn text_lines(list: &PlanJson) -> Vec<String> {
         Group::GivenBack,
         "given back to the planner",
         rows,
+        None,
     );
 
     let rows = list
@@ -240,7 +264,13 @@ fn text_lines(list: &PlanJson) -> Vec<String> {
         .iter()
         .map(|s| format!("{} [level {}] · {}", s.id, level(&s.level), s.title))
         .collect();
-    push_section(&mut lines, Group::ToSplit, "to split, hardest first", rows);
+    push_section(
+        &mut lines,
+        Group::ToSplit,
+        "to split, hardest first",
+        rows,
+        None,
+    );
 
     let rows = list
         .to_detail
@@ -255,14 +285,20 @@ fn text_lines(list: &PlanJson) -> Vec<String> {
             )
         })
         .collect();
-    push_section(&mut lines, Group::ToDetail, "to detail", rows);
+    push_section(&mut lines, Group::ToDetail, "to detail", rows, None);
 
     let rows = list
         .without_level
         .iter()
         .map(|t| format!("{} · {} — {}", t.id, t.title, t.reason.as_deref().unwrap_or(NO_REASON)))
         .collect();
-    push_section(&mut lines, Group::WithoutLevel, "without a level", rows);
+    push_section(
+        &mut lines,
+        Group::WithoutLevel,
+        "without a level",
+        rows,
+        None,
+    );
 
     let rows = list
         .kept_on_purpose
@@ -282,6 +318,7 @@ fn text_lines(list: &PlanJson) -> Vec<String> {
         Group::KeptOnPurpose,
         "kept above the target level on purpose",
         rows,
+        None,
     );
 
     let rows = list
@@ -296,11 +333,13 @@ fn text_lines(list: &PlanJson) -> Vec<String> {
             )
         })
         .collect();
+    let shown = if all { None } else { Some(UNVERIFIED_SHOWN) };
     push_section(
         &mut lines,
         Group::Unverified,
         "done, not verified",
         rows,
+        shown,
     );
 
     if lines.is_empty() {

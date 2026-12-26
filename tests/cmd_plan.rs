@@ -370,3 +370,50 @@ fn the_unverified_group_is_the_same_rule_check_warns_with() {
     );
     assert!(!report.contains("T-009: done, but"), "{report}");
 }
+
+/// Seven done tasks at level 2, each with a `verify` line and no `verified` line: all of them are
+/// in the group "done, not verified" (R-CHECK-3).
+fn seven_unverified() -> String {
+    (1..=7)
+        .map(|n| {
+            task(
+                &format!("T-{n:03}"),
+                "- status: done\n- owner: alice\n- priority: P2\n- difficulty: 2\n- verify: cargo test\n",
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn plan_shows_five_unverified_tasks_and_counts_the_rest() {
+    let tmp = TempDir::new().expect("temp dir");
+    let (home, work, _) = setup_proj(&tmp, &doc(&seven_unverified()));
+    let text = stdout_text(&todo(&home, &work, &["plan"]));
+    assert!(
+        text.contains("done, not verified (7), counted apart:"),
+        "{text}"
+    );
+    assert!(text.contains("T-005 ·"), "{text}");
+    assert!(!text.contains("T-006"), "{text}");
+    assert!(
+        text.contains("  \u{2026} and 2 more (todo plan --all lists them)"),
+        "{text}"
+    );
+}
+
+#[test]
+fn plan_all_lists_every_unverified_task() {
+    let tmp = TempDir::new().expect("temp dir");
+    let (home, work, _) = setup_proj(&tmp, &doc(&seven_unverified()));
+    let text = stdout_text(&todo(&home, &work, &["plan", "--all"]));
+    assert!(text.contains("T-007 ·"), "{text}");
+    assert!(!text.contains("more (todo plan"), "{text}");
+}
+
+#[test]
+fn plan_json_has_every_unverified_task() {
+    let tmp = TempDir::new().expect("temp dir");
+    let (home, work, _) = setup_proj(&tmp, &doc(&seven_unverified()));
+    let json = plan_json(&home, &work, &[]);
+    assert_eq!(ids(&json, "unverified").len(), 7, "{json}");
+}
