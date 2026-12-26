@@ -265,11 +265,12 @@ Notes the tool writes itself:
 | `done --no-verify --force` | `forced done without verify` |
 | `done --defer-verify` (from todo 1.4) | `verify deferred` |
 | `done` on a hand check, a `verify` line that starts with `manual` (from todo 1.7) | `manual check, confirmed by <agent>` |
-| `done --force` with a commit outside the task's files | `forced done outside files: <files>` |
-| `done --force` while the task's files hold changes the commit does not hold (from todo 1.2) | `forced done with uncommitted changes: <files>` |
+| `done --force` with a commit outside the task's files | `forced done outside files: <files>`; from todo 1.12 more than 5 files are a count by folder: `61 files in 08ca7bd (crates/ 38, src/ 15, ./ 8)` |
+| `done` of several tasks that share a commit (from todo 1.12) | `done — <text> (commit shared with <ID>, <ID>)`, without a text `done — commit shared with <ID>, <ID>` |
+| `done --force` while the task's files hold changes the commit does not hold (from todo 1.2) | `forced done with uncommitted changes: <files>`, shortened in the same way; from todo 1.12, for a file that a later commit changed, `forced done with files changed in later commits: <file> (<commit>)` |
 | `claim --force` of a task whose files another agent holds | `forced claim (files held by <ID>)` |
 | `claim` of a task that overlaps tasks other agents hold only through `shared_files` (from todo 1.9) | `claimed beside <ID>, <ID> (shared files)` |
-| `set --add-files <entries> --note <why>` (from todo 1.9) | `files added: <entries> — <why>`, with ` (forced: files held by <ID>)` after `--force` |
+| `set --add-files <entries> --note <why>` (from todo 1.9) | `files added: <entries> — <why>`, with ` (forced: files held by <ID>)` after `--force`; from todo 1.12 `files already listed: <entries> — <why>` when the task lists them all |
 | `split`, on the task that became a milestone | `split into <ID>, <ID>, …` |
 
 A task is *given back* when it is blocked and the latest of its `blocked — …` and `stuck — …` notes

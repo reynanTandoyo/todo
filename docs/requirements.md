@@ -341,7 +341,8 @@ or with `--json` the task as it is after the change.
   the lock is taken, `done` checks that the commit stayed inside the task's files (R-SCOPE-2) and
   runs the task's `verify` command (R-VERIFY-1). From v1.2 it also checks that the commit holds the
   task's files as they are on disk (R-SCOPE-3), and its output says what happened to the check
-  (R-VERIFY-3).
+  (R-VERIFY-3). From v1.12 a task may name several commits (R-SCOPE-8), and several tasks may be
+  finished with the commit they share (R-SCOPE-9).
 - **R-WRITE-5 MUST** `block <task> --note T` marks the task blocked, with the reason as a note.
   `unblock <task> [--note T]` makes it claimed again if it has an owner (refreshing the claim time),
   open otherwise.
@@ -413,7 +414,7 @@ or with `--json` the task as it is after the change.
   - A `done` operation's `commit` is resolved as `done --commit` resolves it (R-WRITE-4), before the
     lock is taken, and checked against the task's `files` as `done` checks it (R-SCOPE-2), and from
     v1.2 against the files on disk (R-SCOPE-3). The value written is the same one `done` writes for
-    the same commit.
+    the same commit. From v1.12 `commit` may name several commits, separated by commas (R-SCOPE-8).
 - **R-WRITE-16 COULD** `done` (and `apply`'s `done` operation) records the person behind the work
   in a `by` field, so a task shows which contributor finished it, not only which agent.
   - With `--commit`, the name is the author of that commit as git shows it with `.mailmap` applied
@@ -667,6 +668,25 @@ or with `--json` the task as it is after the change.
     <ID>` tries a line at once.
 - **R-CHECK-2 COULD** `check --fix` makes mechanical repairs only — canonical IDs and separators, a
   missing `status: open`, leftover temporary files, an outdated rules block — and reports the rest.
+- **R-CHECK-3 COULD** From v1.12 `check` and `plan` stay short on a list with a long history (GitHub
+  issue 18). On one real list 412 of 420 lines of `check` (40 KB) said the same about tasks finished
+  long ago, and `plan` printed 99 KB for the same tasks; the few lines that matter were lost.
+  - `check` groups three kinds of warning: a done task whose `verify` command has not passed
+    (R-VERIFY-2), an unfinished task or milestone without a summary (R-WRITE-19), and a `by` that is not
+    in `.mailmap` (R-WRITE-16, one group per name). A kind with more than 5 warnings becomes one line
+    with the count, the first three IDs and what to do; 5 or fewer are printed one by one as before:
+    - `TODO.md: 412 done tasks whose verify command has not passed: T-001, T-002, T-003, … (todo verify --wave runs them; todo check --all lists them)`
+    - `TODO.md: 12 unfinished tasks or milestones without a summary: T-004, T-007, T-009, … (write each with todo set <ID> --summary; todo check --all lists them)`
+    - `TODO.md: 9 tasks with by "bob", which is not a name in .mailmap: T-001, T-002, T-003, … (todo check --all lists them)`
+  - All other warnings come first, in the order they had. The three kinds follow in the order above.
+  - `check --all` prints every warning on its own line, as before v1.12. `warnings` of `--json` holds the
+    same lines as the text output. Problems and the exit code don't change.
+  - The text output of `plan` shows the first 5 tasks of its group "done, not verified" and then
+    `… and 407 more (todo plan --all lists them)`; the heading keeps the full count, and `plan --all`
+    lists all of them. The other groups are always complete, because the planner has to act on each
+    entry. `plan --json` always has every entry.
+  - Not done: `check --since`, and leaving out tasks of closed milestones. With the lines grouped there
+    is nothing left to hide, and a hidden warning would look like a clean list.
 
 ### 5.13 Archive — ARCH
 
@@ -715,6 +735,7 @@ or with `--json` the task as it is after the change.
   | `verify_refuse` | `["pnpm build", "npm run build", "yarn build", "cargo build --release", "msbuild", "setup.exe", "npm install", "pnpm install", "yarn install"]` | texts that mark a `verify` line as a long build or install; `done` refuses a line that contains one (compared in lower case) unless `--allow-long-verify` is given (R-VERIFY-8); `[]` switches the refusal off |
   | `verify_jobs` | `1` | how many distinct `verify` commands `verify --wave` and `verify --retry-given-back` run at once, at least 1; `--jobs` wins (R-VERIFY-9, from v1.9) |
   | `shared_files` | `[]` | `files` entries every task may touch at the same time; they never make two tasks share files (R-SCOPE-5, from v1.9) |
+  | `always_in_scope` | `["DOSSIER/"]` | `files` entries that every commit may change; the check of `done --commit` never counts them as outside a task's files (R-SCOPE-11, from v1.12) |
   | `verify_shell` | `[]` | the program and arguments that run a `verify` line, which is added as the last argument; empty: `pwsh -NoProfile -NonInteractive -Command` (else `powershell.exe` with the same arguments) on Windows, `sh -c` elsewhere |
   | `archive_file` | `"TODO-archive.md"` | archive file name |
   | `claim_ttl_hours` | `24` | when a claim becomes stale |
@@ -1898,8 +1919,8 @@ same checkout.
   - The order with the `verify` command (R-VERIFY-1): the commit scope is checked first, and only
     then does the command run. A commit outside the files, or a missing commit, runs no command in
     `done` or in `apply`; the check is repeated under the lock with the document read there.
-  - `--force` overrides the file check and adds the note `forced done outside files: <files>`. It
-    does not override the `--commit` rule below.
+  - `--force` overrides the file check and adds the note `forced done outside files: <files>` (a long
+    list is shortened, R-SCOPE-10). It does not override the `--commit` rule below.
   - A task at or below the target level that has `files` cannot be finished without `--commit`
     while git is available (exit 1, `MISSING_FIELD`, naming `--commit HEAD`).
   - git is available when it is on `PATH` and the folder of `TODO.md` is inside a repository. A
@@ -1970,6 +1991,11 @@ same checkout.
     already lists (compared as `files` entries are). It writes the note
     `files added: <entries> — <why>` in the same write. A task without `files`, or whose `files` says
     `none`, gets the entries as its value.
+  - From v1.12 (GitHub issue 22) nothing given with it is lost when the task already lists every entry:
+    `files` stays as it is, the note `files already listed: <entries> — <why>` is written, and so are
+    the other changes of the same command (`--priority` and so on). Before, all of them were dropped
+    with exit 0. `--json` then has the task, as for every other `set`. An `--add-files` that names no
+    entry (`" , "`) is a usage error (exit 2).
   - `--note` is required with `--add-files`, and `--add-files` cannot be combined with `--files` or
     `--unset files` (usage errors, exit 2).
   - An entry that overlaps the files of a task another agent holds (R-SCOPE-1, after
@@ -1989,6 +2015,70 @@ same checkout.
   - Not refused: a commit named by its hash (also the one at `HEAD`), `--force`, a milestone, a `HEAD`
     whose subject names no task, and a task that has no commit of its own yet.
   - `apply` is not checked: its batches come from the planner, who names each commit.
+- **R-SCOPE-8 COULD** From v1.12 a task can record several commits (GitHub issue 23), for example the fix
+  and a file that came later. `--commit` took one, so the task kept only the last of them.
+  - `done --commit` and `set --commit` may be given several times, and each may hold several names
+    separated by commas; the `commit` of a `done` operation of `apply` may hold several names too. Each
+    name is resolved as before (R-WRITE-4), a commit named twice counts once, and one that git doesn't
+    know refuses the command. The `commit` field gets all of them in the order given, separated by `, `
+    (format.md §8).
+  - R-SCOPE-2 compares the files of all the commits together with the task's `files`.
+  - R-SCOPE-3 compares the folder with the newest of them: a commit that another named commit already
+    contains is left out (`git merge-base --independent`). When several are left, because they lie on
+    different branches, a file counts as held when one of them holds it as it is on disk.
+  - `by` (R-WRITE-16) is the author of the first commit named. R-SCOPE-7 applies when one of the names is
+    `HEAD`. A task that already has these commits, in any order, is not checked again (R-WRITE-21).
+  - The refusal of R-SCOPE-3 tells two cases apart. A file that differs from `HEAD` too has uncommitted
+    changes, and the message stays as it was. A file that is as `HEAD` holds it was changed by a later
+    commit, and the message names the newest one:
+    `T-002 has files that a later commit changed: b.txt (9cc2ad2); if that commit belongs to T-002, name it too with a second --commit, or pass --force to finish it anyway`.
+    When both happen, the message has both parts. The code stays `UNCOMMITTED_CHANGES`,
+    `files_uncommitted` still lists every file, and `later_commits` lists the second kind as
+    `{"file": "b.txt", "commit": "9cc2ad2"}`; the key is left out when there are none.
+  - With `--force` the note of the second case is `forced done with files changed in later commits:
+    b.txt (9cc2ad2)`; with both cases it is one note, the two texts joined by `; `.
+- **R-SCOPE-9 COULD** From v1.12 `done` finishes several tasks that share a commit (GitHub issue 19).
+  Before, each task first needed the files of all the others in its `files`, which then no longer said
+  what the task touched.
+  - `done T-001 T-002 T-003 --commit HEAD [--note T]` finishes all of them or none, in one write with
+    one snapshot. No extra option is needed: naming several tasks says that they share the commit.
+    Without `--commit` it is a usage error (exit 2), and so is a task named twice. An entry that is not
+    a task (a milestone, a question, an idea) is refused (`BAD_VALUE`, exit 1); it is finished alone.
+  - Each task is checked as `done` checks one: its status, its owner and its `verify` line. The files of
+    the commit are compared with the `files` of all the tasks together, and each task's `files` stays as
+    it is. A file outside all of them refuses the command (`OUT_OF_SCOPE`); with `--force` each task
+    gets the usual note. When one of the tasks has no `files` line the comparison is left out, as it is
+    for that task alone (R-SCOPE-2). R-SCOPE-3 is checked for each task with its own `files`.
+  - `--commit HEAD` is refused by R-SCOPE-7 only when it would be refused for every one of the tasks.
+  - The `verify` commands run before the write, each distinct command once. When one fails, nothing is
+    written, `attempts` doesn't change, and the error names the tasks with that command.
+  - The note of each task names the others: `done — <note> (commit shared with T-002, T-003)`, and
+    without `--note` `done — commit shared with T-002, T-003`.
+  - The text output has the lines of `done` for each task, then the tasks that became ready and the
+    milestones that can be closed. `--json` has `data` as `{"tasks": [...]}`, each with its `check`, and
+    `newly_ready` and `ready_to_close` next to `tasks`. One task keeps the output it had.
+- **R-SCOPE-10 COULD** From v1.12 a long list of files is shortened (GitHub issue 20). On one real list 325
+  notes `forced done outside files` took up to 28 KB each, and every `show` printed them again; git has
+  the same list.
+  - In the refusals and the `--force` notes of R-SCOPE-2 and R-SCOPE-3 up to 5 files are named as before.
+    More become a count by top folder, the largest first, at most five folders:
+    `61 files in 08ca7bd (crates/ 38, src/ 15, tests/ 6, ./ 2)`; `./` stands for files next to `TODO.md`,
+    and the folders left out are one last part, `4 in other folders`. The commits are named only for
+    R-SCOPE-2, whose files `git show --stat <commit>` lists. The JSON error always has every file.
+  - The refusal of R-SCOPE-2 also names the way without `--force`: `add them with todo set T-002
+    --add-files <files> --note <why>`.
+  - Notes written earlier stay as they are, since notes are never rewritten (R-EDIT-1).
+- **R-SCOPE-11 COULD** From v1.12 a project can name files that every commit may change (GitHub issue 21),
+  such as the folder of a decision log that is committed with the work. No task lists them, so they
+  pushed agents towards `--force`, which switches the check off for the real files too.
+  - `always_in_scope` in `todo.toml` is a list of entries written as in `files`; an entry that is
+    absolute or leaves the folder of `TODO.md` is a `todo.toml` error. The files it covers never count
+    as outside a task's files, for `done`, `set --commit` and `apply` (R-SCOPE-2), just as `TODO.md` and
+    the archive file.
+  - The default is `["DOSSIER/"]`, the folder of the `dossier` tool; a project without such a folder
+    notices nothing. A list in `todo.toml` replaces it, and `[]` allows only `TODO.md` and the archive.
+  - It changes nothing else: a task that lists such a file in its own `files` must still have it
+    committed (R-SCOPE-3), and tasks that list it still share it (R-SCOPE-1, R-SCOPE-5).
 
 ### 5.31 Waves — WAVE
 

@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.10.0 -->
+<!-- todo-tool: 1.11.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -3603,6 +3603,433 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-25, claude-main): added
 - note (2026-12-25, claude-main): verify deferred
 - note (2026-12-25, claude-main): done — the bar keeps its gap to the name in a box without a description
+
+### T-347 · Finishing work needs no workaround, and reports stay short
+- status: open
+- owner: —
+- priority: P1 · type: milestone
+- goal: An agent finishes one task from several commits, or several tasks from one commit, without --force and without widening files; nothing it writes is lost, and check, plan and notes stay short on a list with a long history.
+- why: GitHub issues 18 to 23, all found in daily use of 1.11.0 on a list with more than 400 finished tasks
+- summary: Finishing work gets simpler: one task may have several saved steps, and several small tasks may share one. Reports no longer repeat the same remark hundreds of times.
+- issue: 18, 19, 20, 21, 22, 23
+- note (2026-12-26, claude-main): added
+
+### T-348 · set --add-files writes its note and the other changes when the files are listed already
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: cli
+- milestone: T-347
+- why: an agent that gives the reason in the same command loses it with exit 0, together with every other option of the command (GitHub issue 22)
+- summary: When someone adds a file that is already on the list, the reason they gave is now kept instead of being lost without a word.
+- files: src/cli/set.rs, tests/cmd_set_add_files.rs
+- read: docs/requirements.md, src/ops/scope.rs
+- steps:
+  1. Read R-SCOPE-6 in docs/requirements.md first, above all the part that starts with `From v1.12`; it is what this task builds.
+  2. In src/cli/set.rs change `files_to_add` to return `Result<(Option<String>, String)>`: the new `files` value, or `None` when every entry is listed already, and the note text.
+  3. In `files_to_add`, before the entries are compared: when `raw_entries(add).filter_map(ScopeEntry::parse)` has no entry, return `TodoError::new(ErrorCode::Usage, "--add-files names no file")`.
+  4. Where it returned `Ok(None)` because `kept` is empty, return `Ok((None, format!("files already listed: {} \u{2014} {}", entries, note.trim())))`, where `entries` is `raw_entries(add)` joined with `, `. The other return becomes `Ok((Some(value), note_text))`. Update the doc comment.
+  5. In `run`, `added` is `Some(files_to_add(ctx, &args.task, add, note)?)` or `None`. Delete the branch that printed `nothing written` and returned early, with its JSON `{"task", "added"}`. Where `added` is pushed into `changes`, push `SetChange::Field("files", value)` only when the value is `Some`, and always push `SetChange::Note`.
+  6. In `META.details` add after the sentence about `--add-files`: `When every entry is listed already, files stays as it is and the note is \`files already listed: <entries> — <why>\`.` Do not change `META.summary`.
+  7. In tests/cmd_set_add_files.rs replace the test `adding_only_listed_files_writes_nothing` by `adding_only_listed_files_writes_the_note`: the same command exits 0, the `files` line is unchanged, and TODO.md has a note of alice that ends in `files already listed: src/a.rs — x`.
+  8. Add the test `the_other_changes_are_written_when_the_files_are_listed`: with `--priority P0` in the same command TODO.md has the priority P0 and the note. Add the test `json_has_the_task_when_the_files_are_listed`: with `--json` the exit is 0 and `data.id` is `T-001`. Add the test `add_files_without_an_entry_is_a_usage_error`: `--add-files " , " --note x` exits 2 and leaves TODO.md unchanged.
+  9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: set --add-files with only listed entries writes the note and every other change of the command; an empty list is refused with exit 2; adding a new entry works as before.
+- verify: cargo test --all-features --test cmd_set_add_files --test cmd_set
+- issue: 22
+- reqs: R-SCOPE-6
+- note (2026-12-26, claude-main): added
+
+### T-349 · check groups the warnings that repeat and prints the others first
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: on a list with a long history 412 of 420 lines say the same, so the few that matter are lost and every agent pays for 40 KB (GitHub issue 18)
+- summary: The health check of a task list now sums up repeated remarks in one line, so the few important ones stand out.
+- files: src/cli/check.rs, src/cli/edit.rs, tests/cmd_check_groups.rs
+- read: docs/requirements.md, tests/cmd_check.rs, tests/field_summary_check.rs, tests/cmd_verify.rs, tests/common/mod.rs
+- steps:
+  1. Read R-CHECK-3 in docs/requirements.md first; it has the exact text of every line.
+  2. In src/cli/check.rs add to `Args` the option `/// Print every warning on its own line; without it, more than 5 warnings of the same kind become one line.` `#[arg(long)] pub all: bool`. Give `collect_problems` a last parameter `all: bool`; `run` passes `args.all`, and src/cli/edit.rs passes `false`.
+  3. Add `const GROUP_ABOVE: usize = 5;` and `const GROUP_IDS: usize = 3;` with doc comments, and a private function `warn_group(out: &mut Output, label: &str, all: bool, rows: &[(usize, String, String)], what: &str, hint: &str)`. A row is the line number, the ID and the text after the ID. When `all` is true or there are at most `GROUP_ABOVE` rows it warns `{label}:{line}: {id}: {text}` for each row, as today. Otherwise it warns once: `{label}: {count} {what}: {first three IDs joined with ", "}, … ({hint}todo check --all lists them)`, where `…` is one character (`\u{2026}`).
+  4. `warn_unverified_done` collects its rows (the text is `done, but its verify command has not passed (todo verify --wave)`, unchanged) and calls `warn_group` with `done tasks whose verify command has not passed` and the hint `todo verify --wave runs them; `.
+  5. `warn_missing_summaries` does the same with its unchanged text, `unfinished tasks or milestones without a summary` and the hint `write each with todo set <ID> --summary; `.
+  6. `warn_unmapped_by` makes one group per name: keep the names in the order they first appear, compared without case. The text stays `by "bob" is not a name in .mailmap`; `what` is `tasks with by "bob", which is not a name in .mailmap`, and the hint is empty.
+  7. In `collect_problems` call the other warning functions first, in the order they have now, and then `warn_unverified_done`, `warn_missing_summaries` and `warn_unmapped_by`. Renumber the comments. Nothing about problems or the exit code changes.
+  8. In `META.details` add at the end: `More than 5 warnings of one kind (done tasks whose \`verify\` command has not passed, entries without a summary, a \`by\` that is not in \`.mailmap\`) become one line with the count and the first IDs, after the other warnings; \`--all\` prints each of them (R-CHECK-3).` Add `todo check --all` to `examples`. Do not change `META.summary`.
+  9. Create tests/cmd_check_groups.rs with `mod common;`, `setup_proj` and `run_todo` as tests/cmd_check.rs uses them, and a `//!` comment naming R-CHECK-3 and saying that every fixture is invented (TEST-4). A helper builds a TODO.md with n done tasks at level 2 that have `- verify: exit 0` and no `verified` line.
+  10. Tests: `more_than_five_become_one_line` (6 done tasks: standard error has exactly one line with `6 done tasks whose verify command has not passed: T-001, T-002, T-003, … (todo verify --wave runs them; todo check --all lists them)` and no `T-004`; exit 0); `five_are_printed_one_by_one`; `all_prints_every_warning` (6 tasks and `--all`: 6 lines with `has not passed`, no line with `todo check --all`); `the_other_warnings_come_first` (6 done tasks and one unfinished task whose `files` has `C:/abs/a.rs`: the line with `is absolute` comes before the grouped line); `json_has_the_same_lines` (`--json`: `warnings` has the one grouped line); `entries_without_a_summary_are_grouped` (6 open tasks without a summary at level 2).
+  11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: More than 5 warnings of one of the three kinds are one line after all others, --all prints each, --json has the same lines, and problems and exit codes are as before.
+- verify: cargo test --all-features --test cmd_check_groups --test cmd_check --test field_summary_check --test cmd_plan --test cmd_edit
+- issue: 18
+- reqs: R-CHECK-3
+- note (2026-12-26, claude-main): added
+
+### T-350 · plan shows five of the finished tasks whose check has not passed and counts the rest
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: todo plan prints 99 KB on a list with 412 such tasks, and the planner has to run it first (same cause as GitHub issue 18)
+- summary: The list of what still needs planning stays short, even when hundreds of finished tasks were never checked.
+- files: src/cli/plan.rs, tests/cmd_plan.rs
+- read: docs/requirements.md, src/ops/plan.rs
+- steps:
+  1. Read R-CHECK-3 in docs/requirements.md first, the part about `plan`.
+  2. In src/cli/plan.rs add to `Args` the option `/// List every done task whose verify command has not passed; without it the text shows the first 5.` `#[arg(long)] pub all: bool`, and `const UNVERIFIED_SHOWN: usize = 5;` with a doc comment.
+  3. Give `push_section` a last parameter `shown: Option<usize>`. The heading keeps the full number of rows. With `Some(n)` and more than n rows, print the first n and then `  … and {rest} more (todo plan --all lists them)`, where `…` is one character (`\u{2026}`). Every group passes `None` except `Group::Unverified`.
+  4. Give `text_lines` a parameter `all: bool`; the unverified group passes `None` when it is true, otherwise `Some(UNVERIFIED_SHOWN)`. The JSON output does not change.
+  5. In `META.details` add after the sentence about the two groups counted apart: `The text shows the first 5 done tasks that are not verified and counts the rest; \`--all\` lists every one, and \`--json\` always has them all (R-CHECK-3).` Do not change `META.summary`.
+  6. In tests/cmd_plan.rs add three tests with a file of 7 done tasks at level 2 that have a `verify` line and no `verified` line: `plan_shows_five_unverified_tasks_and_counts_the_rest` (the heading has `(7)`, T-005 is there, T-006 is not, and the text has `… and 2 more (todo plan --all lists them)`), `plan_all_lists_every_unverified_task` (T-007 is there and `more (todo plan` is not), `plan_json_has_every_unverified_task` (`data.unverified` has 7 entries).
+  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: The text of plan shows at most 5 unverified tasks with the full count in the heading, --all shows all, and JSON and the other groups are unchanged.
+- verify: cargo test --all-features --test cmd_plan --test docs_json
+- issue: 18
+- reqs: R-CHECK-3, R-LEVEL-2
+- note (2026-12-26, claude-main): added
+
+### T-351 · todo.toml has always_in_scope, the files every commit may change
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: config
+- milestone: T-347
+- why: the folder of a decision log changes with almost every task, and no task lists it (GitHub issue 21)
+- summary: A project can now name files that may change along with any task, such as its decision log.
+- files: src/ops/config.rs, tests/config_toml.rs
+- read: docs/requirements.md, src/ops/scope.rs
+- steps:
+  1. Read R-SCOPE-11 in docs/requirements.md first. This task only reads the setting; another one uses it.
+  2. In src/ops/config.rs add to `OpsConfig`, after `shared_files`, `/// files entries that every commit may change (always_in_scope, R-SCOPE-11); the folder DOSSIER/ by default.` `pub always_in_scope: Vec<ScopeEntry>`. Its default is the entries of `const DEFAULT_ALWAYS_IN_SCOPE: &str = "DOSSIER/"`, made with `crate::ops::scope::parse_files`.
+  3. Move the body of the `"shared_files"` arm into a private function `scope_entries(key: &str, texts: Vec<String>, line: usize) -> Result<Vec<ScopeEntry>>` whose errors name `key` instead of `shared_files` (use the types the arm has now). Use it for `"shared_files"` and for a new arm `"always_in_scope"`. A list in the file replaces the default, and `[]` empties it.
+  4. In tests/config_toml.rs add `always_in_scope_parses_and_replaces_its_default` (the default equals `parse_files("DOSSIER/")`; `always_in_scope = ["docs/log/", "CHANGELOG.md"]` gives those two; `[]` gives none) and `bad_always_in_scope_is_refused_with_its_line` (a string instead of a list, `../other/` and `C:/abs/`, each as the test for `shared_files` checks it; the message names `always_in_scope`).
+  5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: always_in_scope is read, checked like shared_files and defaults to DOSSIER/; the errors of shared_files read as before.
+- verify: cargo test --all-features --test config_toml
+- issue: 21
+- reqs: R-SCOPE-11, R-CFG-2
+- note (2026-12-26, claude-main): added
+
+### T-352 · done names a long list of files as a count by folder
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: scope
+- milestone: T-347
+- why: 325 forced notes on one real list take up to 28 KB each, and every show and hook prints them again (GitHub issue 20)
+- summary: When a finished task touched very many files, the task list now says how many and where instead of naming each one.
+- files: src/ops/scope.rs, src/ops/commit_files.rs, tests/cmd_done_scope.rs
+- read: docs/requirements.md, docs/format.md, tests/cmd_done_committed.rs, tests/cmd_apply_committed.rs, src/cli/set.rs
+- steps:
+  1. Read R-SCOPE-10 in docs/requirements.md first; it has the exact texts.
+  2. In src/ops/scope.rs change the variant `CommitScope::Changed(Vec<String>)` to `Changed { commits: Vec<String>, files: Vec<String> }`, with doc comments: the commits as they were given to git, and the files as described now. In src/ops/commit_files.rs `commit_scope` fills it with `vec![commit.to_string()]` and the list it has now.
+  3. In src/ops/scope.rs add `pub fn files_text(files: &[&str], commits: &[String]) -> String`. Up to 5 files (`const FILES_NAMED: usize = 5`) are joined with `, `. More become `{n} files in {commits joined with ", "} ({groups})`, without ` in …` when `commits` is empty.
+  4. A group is the text up to and including the first `/` of a path (`crates/`, `../`), or `./` for a path without `/`. The groups are sorted by count, the largest first, then by name, and written as `{name} {count}`, joined with `, `. At most 5 groups are written; the files of the others are one last part, `{count} in other folders`.
+  5. `check_done_commit` uses `files_text(&outside, commits)` in the forced note and in the refusal. The refusal becomes `{id} changed files outside its files: {list}; add them with todo set {id} --add-files <files> --note <why>, name every task this commit finishes in one done, or pass --force to finish it anyway`. `check_done_committed` uses `files_text(&kept, &[])` in its note and its refusal, whose other words stay. The details `files_outside` and `files_uncommitted` keep every file.
+  6. Add unit tests for `files_text` in src/ops/scope.rs: 5 files are named; 6 files in `src/` with one commit give `6 files in 08ca7bd (src/ 6)`; a list over seven folders is sorted, ends in `in other folders` and has `./` for a file without a folder; two commits are both named; without commits there is no ` in `.
+  7. In tests/cmd_done_scope.rs add two tests with a commit that changes seven files outside the task's files, five in `crates/` and two next to TODO.md: `many_files_outside_are_counted_by_folder` (without `--force` the message has `7 files in `, `(crates/ 5, ./ 2)` and `--add-files`, and `files_outside` has all seven) and `the_forced_note_counts_many_files` (with `--force` the note is `forced done outside files: 7 files in <hash> (crates/ 5, ./ 2)`, with the hash of the `commit` field).
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: Up to 5 files are named as before; more are a count by folder in notes and messages, while the JSON error keeps every file.
+- verify: cargo test --all-features --lib ops::scope --test cmd_done_scope --test cmd_done_committed --test cmd_apply_committed --test cmd_set_commit
+- issue: 20
+- reqs: R-SCOPE-10
+- note (2026-12-26, claude-main): added
+
+### T-353 · The files of a shared commit are compared with the files of several tasks
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: scope
+- milestone: T-347
+- why: the rule that several tasks may share a commit needs one place that decides it (GitHub issue 19)
+- summary: The rule that decides whether a piece of work fits several tasks together.
+- depends: T-352
+- files: src/ops/scope.rs
+- read: docs/requirements.md, src/ops/task_ops.rs
+- steps:
+  1. Read R-SCOPE-9 and R-SCOPE-2 in docs/requirements.md first. This task writes the rule; another one uses it in done.
+  2. In src/ops/scope.rs add `pub fn check_shared_commit(tasks: &[(&Task, String)], scope: &CommitScope, force: bool) -> Result<CommitScope>`; the text of a pair is the task's ID. What it returns is the scope to check each task with afterwards, so its doc comment says: `NoGit` means that nothing is left to check, and with `force` the result holds only the files outside all the tasks, so that `check_done_commit` writes the usual note on each of them.
+  3. Return `Ok(CommitScope::NoGit)` when `scope` is not `Changed`; when a task has no `files` line (`task.files` is `None`); and when no task has declared files (`declared_files`).
+  4. Otherwise join the entries of all tasks (`declared_files`, `parse_files`) and collect the files of the commit that `path_in_scope` does not find in them. When there are none, return `Ok(CommitScope::NoGit)`. With `force` return `Ok(CommitScope::Changed { commits, files })` with the same commits and only those files.
+  5. Without `force` return the error `OutOfScope`: `{IDs joined with ", "} changed files outside the files of these tasks: {files_text(..)}; add them with todo set <ID> --add-files <files> --note <why>, or pass --force to finish them anyway`, with `.with_task(first ID)` and the detail `files_outside` with every file.
+  6. Add unit tests next to the others: two tasks with `src/a.rs` and `src/b.rs` and a commit of both files give `NoGit`; a third file is refused and named; with `force` the result holds only the third file; a task without a `files` line gives `NoGit`; a task with `files: none` next to one with `src/a.rs` still refuses `src/b.rs`.
+  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: check_shared_commit accepts a commit whose files all belong to one of the tasks, refuses or, with force, returns the files outside, and is covered by unit tests.
+- verify: cargo test --all-features --lib ops::scope
+- issue: 19
+- reqs: R-SCOPE-9
+- note (2026-12-26, claude-main): added
+
+### T-354 · The questions todo asks git take several commits and leave out always_in_scope
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: scope
+- milestone: T-347
+- why: done, set and apply all need the same answers for several commits (GitHub issues 21 and 23)
+- summary: The groundwork for finishing a task whose work was saved in more than one step.
+- depends: T-352, T-351
+- files: src/ops/commit_files.rs, tests/ops_commit_files.rs
+- read: docs/requirements.md, src/ops/scope.rs, src/ops/config.rs, src/cli/done.rs
+- steps:
+  1. Read R-SCOPE-8 and R-SCOPE-11 in docs/requirements.md first. This task adds functions next to the ones that are there; later tasks move the commands to them and delete the old ones, so delete and rename nothing.
+  2. In src/ops/commit_files.rs add `/// A file of the folder that the commits of a task do not hold (R-SCOPE-3).` `pub type Uncommitted = String;`. A later task makes it a struct, so use this name wherever such a file is meant.
+  3. Add `pub fn resolve_commits(raws: &[String], dir: Option<&Path>) -> Result<Vec<String>>`: each text through `resolve_commit`, in order, leaving out one that names the same commit as an earlier one (one of the two hashes starts with the other).
+  4. Add `pub fn scope_of_commits(todo_file: &Path, cfg: &OpsConfig, commits: &[String]) -> Result<CommitScope>`: `NoGit` when the folder of `todo_file` is in no repository, `NoCommit` for an empty list, otherwise `Changed` with the commits and the files of all of them (`changed_files`), each once, in the order found. Leave out TODO.md and the archive file (`cfg.archive_file`) with `same_path`, as `scope_of_commit` does, and every file that `path_in_scope(&cfg.always_in_scope, path)` finds.
+  5. Add a private `fn newest_of(dir: &Path, commits: &[String]) -> Vec<String>`: for one commit that commit; for several the lines of `git merge-base --independent <commits>`, which leaves out a commit that another one contains; all of them when git fails.
+  6. Add `pub fn uncommitted_files(todo_file: &Path, folder: &Path, cfg: &OpsConfig, scope: &CommitScope, commits: &[String]) -> Result<Vec<Uncommitted>>`: empty for `NoGit` or without commits; otherwise `worktree_differences(folder, commit, ..)` for each commit of `newest_of`, with TODO.md and the archive file always allowed, keeping only the files that are in every one of these lists. `always_in_scope` is not used here (R-SCOPE-11).
+  7. In tests/ops_commit_files.rs add tests on the repository of its helpers: `several_commits_give_the_files_of_all_of_them`; `todo_md_and_always_in_scope_files_are_left_out` (a commit with `DOSSIER/a.md`, TODO.md and `src/a.rs` gives only `src/a.rs`; with an empty `always_in_scope` it gives `DOSSIER/a.md` too); `a_commit_named_twice_counts_once` (the short and the full hash); `an_older_commit_does_not_hide_the_newest` (a file changed in both commits and clean on disk: `uncommitted_files(..).is_empty()` for both orders of the two); `a_changed_file_is_found_with_several_commits` (its length is 1). Do not compare the elements of `uncommitted_files` with strings.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: The new functions answer for any number of commits, honour always_in_scope for the scope only, and the old functions are untouched.
+- verify: cargo test --all-features --lib ops::commit_files --test ops_commit_files
+- issue: 23
+- reqs: R-SCOPE-8, R-SCOPE-11
+- note (2026-12-26, claude-main): added
+
+### T-355 · done --commit takes several commits and records all of them
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: a task finished in two commits keeps only the last one, and the commit with the real fix is not in the task (GitHub issue 23)
+- summary: A task whose work was saved in several steps now remembers all of them, not only the last.
+- depends: T-354
+- files: src/cli/done.rs, tests/cmd_done_commits.rs
+- read: docs/requirements.md, src/ops/commit_files.rs, tests/cmd_done_scope.rs, tests/cmd_given_back.rs, tests/cmd_done_by.rs
+- steps:
+  1. Read R-SCOPE-8 and R-WRITE-21 in docs/requirements.md first.
+  2. In src/cli/done.rs make the argument `/// The commit that holds the work, a hash or \`HEAD\`, for the \`commit\` field; several are given with \`--commit\` again or separated by commas (R-SCOPE-8).` `#[arg(long, value_name = "HASH|HEAD", value_delimiter = ',')] pub commit: Vec<String>`.
+  3. `recorded_commit` becomes `recorded_commits` and returns the task's `commit` list (`task.commit.clone()`), empty when there is none. In `run`, the commits are `resolve_commits(&args.commit, git_dir)?`, or `resolve_commits(&recorded, git_dir)?` when no `--commit` was given.
+  4. `reuses_recorded` is true when both lists are not empty, have the same length, and each resolved commit names the same commit as one of the recorded ones (one hash starts with the other). `head_given` is true when any given text is `HEAD`, trimmed and in any case.
+  5. `done_by` gets the first commit. The scope comes from `scope_of_commits(&found.path, &cfg, &commits)`. Delete the private `uncommitted_files` of done.rs and call the one of `ops::commit_files` with the folder `verify_folder(&found, &cwd)`, both before and after the check runs. The operation gets the commits joined with `, `, or `None` for an empty list.
+  6. In `META.details` add after the sentence about `--commit HEAD` and R-SCOPE-7: `\`--commit\` may be given several times, or with several names separated by commas: the files of all the commits are checked together, and the \`commit\` field records them all (R-SCOPE-8).` Add the example `todo done T-012 --agent agent-1 --commit 1a2b3c4 --commit HEAD`. Do not change `META.summary`.
+  7. Create tests/cmd_done_commits.rs. Copy from tests/cmd_done_scope.rs the constants `MARKER`, `NOW` and `FORMAT_LINE` and the helpers `git`, `write`, `commit`, `Proj` and what they need. Start the file with a `//!` comment that names the requirement and says that every fixture is invented (TEST-4).
+  8. Tests, with T-001 at level 1 and the files `src/a.rs, src/b.rs`, and one commit for each file: `both_commits_are_checked_and_recorded` (`--commit <first> --commit HEAD`: exit 0, and the `commit` line has both hashes in this order, separated by `, `); `a_comma_separates_commits_too`; `the_order_does_not_matter_for_the_check` (the newer one first); `a_file_outside_in_the_first_commit_is_refused` (`OUT_OF_SCOPE`); `an_unknown_commit_in_the_list_is_refused` (`BAD_VALUE`, TODO.md unchanged); `an_uncommitted_change_is_refused_with_several_commits`; `a_reopened_task_uses_its_recorded_commits` (finish it with two commits, `reopen`, `claim`, then `done` without `--commit` exits 0 and both hashes are still there).
+  9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: done takes any number of commits, checks their files together, compares the folder with the newest, and records all of them in the order given; one commit works as before.
+- verify: cargo test --all-features --test cmd_done_commits --test cmd_done --test cmd_done_scope --test cmd_done_committed --test cmd_done_by --test cmd_given_back --test cmd_done_other_commit
+- issue: 23
+- reqs: R-SCOPE-8, R-WRITE-21
+- note (2026-12-26, claude-main): added
+
+### T-356 · set --commit takes several commits
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: correcting the commit of a finished task must be able to name all of its commits (GitHub issue 23)
+- summary: Correcting a finished task can now name every step in which its work was saved.
+- depends: T-354, T-348
+- files: src/cli/set.rs, tests/cmd_set_commit.rs
+- read: docs/requirements.md, src/ops/commit_files.rs
+- steps:
+  1. Read R-SCOPE-8 and R-WRITE-20 in docs/requirements.md first.
+  2. In src/cli/set.rs make the argument `commit` a `Vec<String>` with `#[arg(long, value_name = "HASH|HEAD", value_delimiter = ',')]`, and say in its doc comment that several are given with `--commit` again or separated by commas (R-SCOPE-8). `has_any` asks whether it is not empty.
+  3. `checked_commit` becomes `checked_commits(ctx, task_input, raws: &[String]) -> Result<String>`: it uses `resolve_commits` and `scope_of_commits(&found.path, &cfg, &commits)`, keeps its other checks, and returns the commits joined with `, `.
+  4. In `META.details` say after the sentence about `--commit <hash|HEAD>` that several commits are given with `--commit` again or separated by commas (R-SCOPE-8). Do not change `META.summary`.
+  5. In tests/cmd_set_commit.rs add `set_commit_records_several_commits` (two commits inside the task's files, one given with each `--commit`: exit 0 and the `commit` line has both, separated by `, `) and `set_commit_checks_the_files_of_every_commit` (the first of the two changed a file outside: `OUT_OF_SCOPE`, TODO.md unchanged).
+  6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: set --commit takes several commits with the same checks as done and writes them all; one commit works as before.
+- verify: cargo test --all-features --test cmd_set_commit --test cmd_set
+- issue: 23
+- reqs: R-SCOPE-8, R-WRITE-20
+- note (2026-12-26, claude-main): added
+
+### T-357 · A done operation of apply takes several commits
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: apply writes the same commit value as done, so it must take the same list (GitHub issue 23)
+- summary: Finishing many tasks from a prepared list follows the same new rules as finishing one.
+- depends: T-354
+- files: src/cli/apply.rs, tests/cmd_apply_committed.rs
+- read: docs/requirements.md, src/ops/commit_files.rs, tests/cmd_done_scope.rs
+- steps:
+  1. Read R-SCOPE-8 and R-WRITE-15 in docs/requirements.md first.
+  2. In src/cli/apply.rs `done_commits` becomes a `Vec<Vec<String>>`: the `commit` text of a `done` operation is split at `,`, each part is trimmed, and the parts go through `resolve_commits`. A text that is empty after trimming is no commit, as today; an empty part between commas is refused by `resolve_commit`.
+  3. `done_by` gets the first commit of an operation. The scopes come from `scope_of_commits(&found.path, &cfg, commits)`, and the uncommitted files from `uncommitted_files(&found.path, &check_folder, &cfg, scope, commits)`, for `done` operations only.
+  4. `BatchEnv.done_uncommitted` and the parameters `done_uncommitted` use the type `Uncommitted` of `ops::commit_files` instead of `String`. Where `apply_one_op` gets the commit, pass the commits joined with `, `, or `None` for an empty list; build these texts once, next to `done_commits`.
+  5. In `META.details` add after the sentence about a `done` with a `commit`: `\`commit\` may name several commits, separated by commas (R-SCOPE-8).` Do not change `META.summary`.
+  6. In tests/cmd_apply_committed.rs add `apply_done_records_several_commits` (two commits, one operation with `"commit": "<first>, <second>"`: exit 0 and both are in the `commit` line) and `apply_done_checks_the_files_of_every_commit` (the first changed a file outside: `OUT_OF_SCOPE`, nothing written).
+  7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: A done operation takes one or several commits with the same checks and the same written value as done.
+- verify: cargo test --all-features --test cmd_apply_committed --test cmd_apply --test cmd_done_scope
+- issue: 23
+- reqs: R-SCOPE-8, R-WRITE-15
+- note (2026-12-26, claude-main): added
+
+### T-358 · The refusal tells an uncommitted change from a file that a later commit changed
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: scope
+- milestone: T-347
+- why: the message tells the agent to commit a file that is committed already, only in another commit (GitHub issue 23)
+- summary: When work is missing from a finished task, the message now says whether it was never saved or saved in a later step.
+- depends: T-355, T-356, T-357, T-353
+- files: src/ops/commit_files.rs, src/ops/scope.rs, src/ops/task_ops.rs
+- read: docs/requirements.md, docs/format.md, tests/cmd_done_committed.rs, src/cli/done.rs, src/cli/apply.rs
+- steps:
+  1. Read R-SCOPE-8 in docs/requirements.md first, from `The refusal of R-SCOPE-3 tells two cases apart`; it has the exact texts.
+  2. In src/ops/commit_files.rs replace the alias `Uncommitted` by `#[derive(Debug, Clone, PartialEq, Eq)] pub struct Uncommitted { pub path: String, pub later_commit: Option<String> }`: the short hash of the newest later commit that changed the file, when the file is as HEAD holds it.
+  3. In `uncommitted_files`, when files are left: ask `worktree_differences(folder, "HEAD", ..)`. A file in that list has an uncommitted change (`later_commit: None`). For the others run once, in `folder`, `git -c core.quotePath=false log -m --first-parent --no-renames --relative --name-only --format=%x01%h HEAD ^<commit> … --`, with one `^<commit>` for each commit of `newest_of`. A line that starts with the byte 1 is a commit; every other line that is not empty is a file it changed. The first commit that names a file is the newest. A file that no commit names keeps `None`; when git fails, all do.
+  4. In src/ops/scope.rs `check_done_committed` takes `&[Uncommitted]`. Split the files inside the task's `files` into the uncommitted ones and the later ones. The text of a later one is `{path} ({hash})`; give these texts to `files_text(.., &[])`. With uncommitted files the first part of the message is the one of today. With later ones the part is `{id} has files that a later commit changed: {list}; if that commit belongs to {id}, name it too with a second --commit, or pass --force to finish it anyway`. With both, join the parts with `. `.
+  5. The detail `files_uncommitted` keeps every path. Add the detail `later_commits` with `{"file", "commit"}` for each later file, only when there is one. With `force` the note is `forced done with uncommitted changes: {list}`, or `forced done with files changed in later commits: {list}`, or both joined with `; `.
+  6. In src/ops/task_ops.rs the field `uncommitted` of `TaskOp::Done` is `&'a [Uncommitted]`. In src/ops/commit_files.rs delete `commit_scope` and `scope_of_commit`, which nothing uses any more (check with a search in src and tests), and fix the comments that name them.
+  7. In the unit tests of src/ops/scope.rs the helper `differences` builds `Uncommitted` values with `later_commit: None`. Add a test with one file of each kind that checks both parts of the message, `later_commits`, and the forced note.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: A file changed by a later commit is reported with that commit and the way to name it; an uncommitted change is reported as before; files_uncommitted still lists both.
+- verify: cargo test --all-features --lib ops:: --test ops_commit_files --test cmd_done_committed --test cmd_apply_committed
+- issue: 23
+- reqs: R-SCOPE-8, R-SCOPE-3
+- note (2026-12-26, claude-main): added
+
+### T-359 · Tests of the message about a later commit
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: testing
+- milestone: T-347
+- why: the message must name the right commit and must not hide a real uncommitted change
+- summary: Automatic tests make sure the tool names the right missing step.
+- files: tests/cmd_done_later_commits.rs
+- read: docs/requirements.md, tests/cmd_done_scope.rs, tests/common/mod.rs
+- steps:
+  1. Read R-SCOPE-8 and R-SCOPE-3 in docs/requirements.md first. Another task builds the code at the same time, so these tests compile now and fail until it has landed. Do not change any file in src.
+  2. Create tests/cmd_done_later_commits.rs. Copy from tests/cmd_done_scope.rs the constants `MARKER`, `NOW` and `FORMAT_LINE` and the helpers `git`, `write`, `commit`, `Proj` and what they need. Start the file with a `//!` comment that names the requirement and says that every fixture is invented (TEST-4). T-001 is at level 1 with the files `src/a.rs, src/b.rs`.
+  3. Test `a_later_commit_is_named`: commit src/a.rs, then src/b.rs; `done T-001 --commit <first>` exits 1 with `UNCOMMITTED_CHANGES`; the message has `src/b.rs (<short hash of HEAD>)` and `second --commit`, and not `commit them and run done again`; `later_commits` is `[{"file": "src/b.rs", "commit": <short hash>}]`, `files_uncommitted` is `["src/b.rs"]`, and TODO.md is unchanged.
+  4. Test `naming_the_later_commit_too_finishes_the_task`: the same state with `--commit <first> --commit <second>` exits 0.
+  5. Test `an_uncommitted_change_is_reported_as_before`: src/a.rs is changed after its commit at HEAD; the message has `commit them and run done again with --commit HEAD`, and there is no `later_commits`.
+  6. Test `both_kinds_are_told_apart`: src/a.rs is changed on disk and src/b.rs was committed later; the message has both parts, `files_uncommitted` has both files and `later_commits` only src/b.rs.
+  7. Test `the_newest_later_commit_is_named`: src/b.rs is changed by two later commits; the hash is the one of the newer.
+  8. Test `a_file_name_with_spaces_and_letters_outside_ascii_is_found`: the task also lists `src/größe b.txt`, which a later commit adds; it is in `later_commits`.
+  9. Test `force_notes_the_later_commit`: with `--force` the note is `forced done with files changed in later commits: src/b.rs (<short hash>)`.
+  10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: Seven cases are covered: a later commit, naming it, an uncommitted change, both, two later commits, an unusual file name and --force.
+- verify: cargo test --all-features --test cmd_done_later_commits
+- issue: 23
+- reqs: R-SCOPE-8, R-SCOPE-3
+- note (2026-12-26, claude-main): added
+
+### T-360 · Tests that every commit may change the files of always_in_scope
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: testing
+- milestone: T-347
+- why: the setting must open only the files it names, and the check of a task's own files must stay
+- summary: Automatic tests make sure that only the files a project named may change along with any task.
+- files: tests/cmd_always_in_scope.rs
+- read: docs/requirements.md, tests/cmd_done_scope.rs, tests/cmd_set_commit.rs, tests/common/mod.rs
+- steps:
+  1. Read R-SCOPE-11 in docs/requirements.md first. Another task builds the code at the same time, so these tests compile now and fail until it has landed. Do not change any file in src.
+  2. Create tests/cmd_always_in_scope.rs. Copy from tests/cmd_done_scope.rs the constants `MARKER`, `NOW` and `FORMAT_LINE` and the helpers `git`, `write`, `commit`, `Proj` and what they need. Start the file with a `//!` comment that names the requirement and says that every fixture is invented (TEST-4). T-001 is at level 1 with the file `src/a.rs`; todo.toml is written next to TODO.md.
+  3. Test `the_dossier_folder_is_allowed_by_default`: a commit with src/a.rs, `DOSSIER/DEC-001.md` and `DOSSIER/.state/x.json` finishes the task, and there is no `forced` note.
+  4. Test `an_empty_list_allows_only_todo_md_and_the_archive`: with `always_in_scope = []` the same commit is refused with `OUT_OF_SCOPE`, and `files_outside` has the two DOSSIER files.
+  5. Test `a_named_file_is_allowed_and_others_are_not`: with `always_in_scope = ["CHANGELOG.md"]` a commit with src/a.rs and CHANGELOG.md finishes the task; in a second project a commit with src/a.rs, CHANGELOG.md and other.txt is refused, and `files_outside` is `["other.txt"]`.
+  6. Test `set_commit_and_apply_allow_them_too`: for a done task `set T-001 --commit HEAD` with a commit of src/a.rs and `DOSSIER/a.md` exits 0; in a second project an `apply` with a `done` operation for such a commit exits 0.
+  7. Test `a_listed_file_must_still_be_committed`: the task's files are `src/a.rs, CHANGELOG.md` and `always_in_scope = ["CHANGELOG.md"]`; CHANGELOG.md is changed on disk after the commit, and `done` is refused with `UNCOMMITTED_CHANGES`.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: The default, an empty list, a named file, set --commit, apply and the check of a task's own files are covered.
+- verify: cargo test --all-features --test cmd_always_in_scope
+- issue: 21
+- reqs: R-SCOPE-11
+- note (2026-12-26, claude-main): added
+
+### T-361 · done finishes several tasks that share one commit
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: feature · area: cli
+- milestone: T-347
+- why: one real cycle needed 21 rounds of widening files, claiming and finishing, and files no longer said what each task touched (GitHub issue 19)
+- summary: Several small tasks that were done together can now be finished together with one command.
+- depends: T-355, T-353
+- files: src/cli/done.rs, src/cli/done_shared.rs, src/cli/mod.rs
+- read: docs/requirements.md, docs/format.md, src/ops/scope.rs, src/ops/pipeline.rs, src/ops/task_ops.rs, src/cli/release.rs, src/ops/verify.rs
+- steps:
+  1. Read R-SCOPE-9 in docs/requirements.md first; it is what this task builds.
+  2. In src/cli/done.rs replace the argument `task` by `/// Task ID (e.g. \`T-012\`, \`t12\`, or \`12\`); several tasks that share the commit are finished together (R-SCOPE-9).` `#[arg(value_name = "TASK", required = true)] pub tasks: Vec<String>`. After the check of `--no-verify`, `run` calls `crate::cli::done_shared::run(&args, ctx, out)` when there is more than one; otherwise it goes on as before with the first text. Give `plan_check` a parameter `task_input: &str` instead of reading `args.task`, and make `plan_check`, `PlannedCheck` and `refuse_other_tasks_head` `pub(crate)`. In src/cli/mod.rs add `pub(crate) mod done_shared;` next to `pub mod session_end;`.
+  3. Create src/cli/done_shared.rs with a `//!` comment naming R-SCOPE-9 and `pub(crate) fn run(args: &Args, ctx: &Context, out: &mut Output) -> Result<()>`. Without `--commit` return `Usage`: `several tasks are finished in one done only with the commit they share: pass --commit`. Load the configuration, resolve the commits, the note and `by` (first commit), and ask for the scope and the uncommitted files as `run` in done.rs does.
+  4. Read the document (`read_file_with_snapshot`, `parse_doc_for_write`) and resolve every task with `resolve_task_in_doc`. The same task twice is a `Usage` error, `{id} is named twice`. An entry whose `kind()` is not `EntryKind::Task` is `BadValue`: `{id} is a {kind}; finish it alone`. When `HEAD` was given and `--force` was not, call `refuse_other_tasks_head` for each task, and return the first error only when every call gave one.
+  5. Before any command runs call `check_shared_commit` with all tasks; the scope it returns is the one used for each task from here on. Then call `plan_check` for each task with that scope and the uncommitted files. Collect the commands of `PlannedCheck::Run`, each distinct command once, with the IDs that have it, and run each with `verify::run_check` and the log of its first ID. A check that could not run is `verify::not_run_error`. A failed one prints the tail as done.rs does and returns `verify::failure_error(first id, &failure, message)` with `verify of {IDs} failed ({exit text}), so nothing was written: {last line}`. Nothing is written in either case.
+  6. When a command ran, ask for the uncommitted files again. Then write with `edit_doc_with_found_and_state_and_write`: in the closure resolve the tasks again, call `check_shared_commit` again, and for each task `check_task_writable` and `TaskOp::Done { .. }.build_edits(doc, task, &OpEnv { .. })`, with `DoneCheck::Passed { command }` or the recorded check, and `from_blocked` as given. Collect all edits, sort them by `range.start`, and set `modified_ids` in the `TaskChangeIntent`, as `run_bulk_all` in src/cli/release.rs does.
+  7. The note given to `TaskOp::Done` is `{note} (commit shared with {the other IDs joined with ", "})`, or `commit shared with {the other IDs}` without a note.
+  8. Before the edits remember the IDs of the open tasks that are not ready (`is_task_ready`) and of the milestones in `ready_to_close_above` of each task. `build_value` returns the `TaskJson` of each task (`build_task_json`), the tasks that were not ready and are now, leaving out those with `files_busy`, as `NewlyReadyTask`, and the milestones that can be closed now and could not before, each once, as `ReadyToClose`. `edit_task_core` in src/ops/pipeline.rs does the same for one task.
+  9. Output: with `--json` `emit_json_ok("done", ..)` with `tasks` (each a flattened `TaskJson` with `check`), `newly_ready` and `ready_to_close`, the last two left out when empty. As text for each task `{id}: done ok`, the line of its check and its `accept` line, then the `now ready:` and `ready to close:` lines with the words of `report_task_ready_checked` in src/cli/mod.rs.
+  10. In `META.details` of done.rs add at the end: `Several tasks that share the commit are finished together, \`todo done T-012 T-013 --commit HEAD\`: the files of the commit are compared with the files of all of them, all are finished or none, and each note names the others (R-SCOPE-9).` Add that command with `--agent agent-1` to `examples`. Do not change `META.summary`.
+  11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: done with several tasks and --commit finishes all of them in one write or none, checks the commit against their files together, runs each distinct verify command once and names the others in each note; done with one task is unchanged.
+- verify: cargo test --all-features --test cmd_done --test cmd_done_scope --test cmd_done_check --test cmd_done_from_blocked --test cmd_done_commits
+- issue: 19
+- reqs: R-SCOPE-9
+- note (2026-12-26, claude-main): added
+
+### T-362 · Tests that done finishes several tasks that share one commit
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: testing
+- milestone: T-347
+- why: all or none must hold, and the shared check must not open files that belong to none of the tasks
+- summary: Automatic tests make sure that tasks finished together are either all finished or all left as they were.
+- files: tests/cmd_done_shared.rs
+- read: docs/requirements.md, tests/cmd_done_scope.rs, tests/cmd_verify_groups.rs, tests/common/mod.rs
+- steps:
+  1. Read R-SCOPE-9 in docs/requirements.md first. Another task builds the code at the same time, so these tests compile now and fail until it has landed. Do not change any file in src.
+  2. Create tests/cmd_done_shared.rs. Copy from tests/cmd_done_scope.rs the constants `MARKER`, `NOW` and `FORMAT_LINE` and the helpers `git`, `write`, `commit`, `Proj` and what they need. Start the file with a `//!` comment that names the requirement and says that every fixture is invented (TEST-4). TODO.md has T-001, T-002 and T-003 at level 1, claimed by alice, with the files src/a.rs, src/b.rs and src/c.rs, and a milestone T-010 with a goal above T-001 to T-003.
+  3. Test `one_commit_finishes_all_the_tasks`: one commit with the three files; `done T-001 T-002 T-003 --commit HEAD --note "all in one"` exits 0; each task is done with the commit, its own `files` line is unchanged, and the note of T-001 ends in `done — all in one (commit shared with T-002, T-003)`.
+  4. Test `without_a_note_the_note_names_the_others`: `done — commit shared with T-002, T-003`.
+  5. Test `a_file_of_none_of_them_refuses_all`: the commit also has other.txt; exit 1, `OUT_OF_SCOPE`, `files_outside` is `["other.txt"]`, TODO.md is unchanged. Test `force_finishes_all_and_notes_the_file`: with `--force` each of the three has the note `forced done outside files: other.txt`.
+  6. Test `a_task_of_another_agent_refuses_all`: T-002 is claimed by bob; exit 1 and TODO.md is unchanged.
+  7. Test `the_same_check_runs_once`: T-001 and T-002 have the same `verify` line, which appends a line to a file outside the repository (see how tests/cmd_verify_groups.rs counts runs on Windows and Linux); after `done T-001 T-002 --commit HEAD` the file has one line and both tasks have `verified`.
+  8. Test `a_failed_check_writes_nothing`: the `verify` line of T-002 is `exit 1`; exit 1, `VERIFY_FAILED`, TODO.md is unchanged.
+  9. Test `usage_and_kinds`: two tasks without `--commit` exit 2; `T-001 t1` exits 2; `T-001 T-010` exits 1 with `BAD_VALUE`; TODO.md is unchanged each time.
+  10. Test `json_has_the_tasks_and_the_milestone`: with `--json` `data.tasks` has the three IDs, each with `check`, and `data.ready_to_close[0].id` is `T-010`. `done T-001 --json` alone still has `data.id`.
+  11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: All or none, the shared check, --force, another agent's task, one run of a shared check, a failed check, the refused uses and the JSON shape are covered.
+- verify: cargo test --all-features --test cmd_done_shared
+- issue: 19
+- reqs: R-SCOPE-9
+- note (2026-12-26, claude-main): added
+
+### T-363 · The JSON reference and the README describe the new ways to finish a task
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: docs · area: docs
+- milestone: T-347
+- why: agents and scripts read these two documents to learn what done, check and plan return (GitHub issues 18 to 23)
+- summary: The handbook explains the new ways to finish tasks and the shorter reports.
+- files: docs/json.md, README.md
+- read: docs/requirements.md, docs/format.md, tests/docs_json.rs
+- steps:
+  1. Read R-SCOPE-6, R-SCOPE-8 to R-SCOPE-11 and R-CHECK-3 in docs/requirements.md first; other tasks build them at the same time, so write what the requirements say.
+  2. In docs/json.md, in the section of `todo done --json`: say that `data.commit` lists every commit (from todo 1.12), and that `done` with several tasks returns `data` as `{"tasks": [...], "newly_ready": [...], "ready_to_close": [...]}`, each task with its `check`, and one task keeps its shape. Add a short example with two tasks, shortened as the example before it.
+  3. In the same section and in the error table: `UNCOMMITTED_CHANGES` has `later_commits` when a later commit changed the file; the message of `OUT_OF_SCOPE` is the new one, a long list in a message is a count by folder, and `files_outside` always has every file.
+  4. In the section of `todo check --json`: `warnings` groups more than 5 warnings of one kind in one line, and `--all` gives each. In the section of `todo plan --json`: the JSON always has every entry of `unverified`, and only the text is shortened.
+  5. In README.md, in `File scopes in one checkout`: add that a task finished in several commits names them all (`--commit 1a2b3c4 --commit HEAD`), that tasks which share one commit are finished together (`todo done T-012 T-013 --commit HEAD`), and that `always_in_scope` in todo.toml names files every commit may change (default `DOSSIER/`). Add the second command to the list of commands that has `todo done T-012 --note "all tests pass"`.
+  6. In README.md add `todo check --all` where `todo check` is shown, with a few words on the grouping.
+  7. Keep the examples valid JSON; tests/docs_json.rs reads some of them.
+  8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: Both documents describe several commits, several tasks, always_in_scope, later_commits and the grouped output as the requirements have them.
+- verify: cargo test --all-features --test docs_json --test docs_exit_codes
+- issue: 18, 19, 20, 21, 22, 23
+- reqs: R-SCOPE-8, R-SCOPE-9, R-SCOPE-10, R-SCOPE-11, R-CHECK-3
+- note (2026-12-26, claude-main): added
+
+### T-364 · The worker and planner rules name the new ways to finish a task
+- status: open
+- owner: —
+- priority: P2 · difficulty: 1 · type: docs · area: agents
+- milestone: T-347
+- why: an agent uses only what its rules text tells it, and the old text leads to --force and widened files (GitHub issues 19, 21 and 23)
+- summary: The short instructions every helper reads now mention the easier ways to finish work.
+- files: src/agents/worker.md, src/agents/planner.md
+- read: docs/requirements.md, src/agents/mod.rs, tests/cmd_help_roles.rs
+- steps:
+  1. Read R-SCOPE-8, R-SCOPE-9 and R-SCOPE-11 in docs/requirements.md first.
+  2. In src/agents/worker.md add no new line, because the text has a line limit: extend the line that starts with `- Finish:` so that it ends in `it runs the \`verify\` line first. Work in several commits: give \`--commit\` once for each.`
+  3. In src/agents/planner.md add to the point about `shared_files` in `Levels`: `Files that every commit may change, such as a decision log, go in \`always_in_scope\` (default \`DOSSIER/\`).` Add a point there: `- Small tasks finished in one commit are closed together: \`todo done <id> <id> --commit HEAD\`; never widen \`files\` for that.` Break the lines at about 100 characters like the others.
+  4. Do not change src/agents/rules.md: its text is copied into every project, and a change would make every copy outdated.
+  5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
+- accept: Both texts name the new options, the worker text has no more lines than before, and the common rules are unchanged.
+- verify: cargo test --all-features --lib agents --test cmd_help_roles --test cmd_agents
+- issue: 19, 21, 23
+- reqs: R-AGENT-1, R-SCOPE-8, R-SCOPE-9, R-SCOPE-11
+- note (2026-12-26, claude-main): added
 
 ## Questions
 
