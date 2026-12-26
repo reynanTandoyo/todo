@@ -651,3 +651,132 @@ fn ask_puts_an_area_with_the_separator_on_a_line_of_its_own() {
     );
     assert!(!check_text(&home, &work).contains("not key: value"));
 }
+
+// GitHub issue 24: only a line that starts with `priority:` is split at the dots, so without a priority
+// every field needs a line of its own (`docs/format.md` §8).
+
+#[test]
+fn a_milestone_added_with_an_area_and_no_priority_can_hold_tasks() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, file) = setup_proj(&tmp, &doc(""));
+
+    ok(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "t-agent",
+            "add",
+            "--title",
+            "Renderer",
+            "--type",
+            "milestone",
+            "--area",
+            "ui",
+            "--goal",
+            "a lit scene",
+        ],
+    );
+    let text = read_text(&file);
+    assert!(
+        text.contains("- owner: —\n- type: milestone\n- area: ui\n- goal: a lit scene\n"),
+        "{text}"
+    );
+    ok(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "t-agent",
+            "add",
+            "--title",
+            "Lighting",
+            "--priority",
+            "P2",
+            "--difficulty",
+            "1",
+            "--milestone",
+            "T-001",
+        ],
+    );
+}
+
+#[test]
+fn add_from_reads_back_every_mix_of_priority_difficulty_type_and_area() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_proj(&tmp, &doc(""));
+    std::fs::write(work.join("todo.toml"), "required_fields = []\n").unwrap();
+
+    let fields = [
+        ("priority", "P1"),
+        ("difficulty", "2"),
+        ("type", "bug"),
+        ("area", "ui"),
+    ];
+    let given = |mix: usize, index: usize| mix & (1 << index) != 0;
+    let mut entries = String::new();
+    for mix in 0..16 {
+        let mut entry = serde_json::json!({ "title": format!("Mix {mix}") });
+        for (index, (key, value)) in fields.iter().enumerate() {
+            if given(mix, index) {
+                entry[*key] = (*value).into();
+            }
+        }
+        entries.push_str(&format!("{entry}\n"));
+    }
+    let list = work.join("tasks.jsonl");
+    std::fs::write(&list, entries).unwrap();
+    ok(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "t-agent",
+            "add",
+            "--from",
+            list.to_str().unwrap(),
+        ],
+    );
+
+    for mix in 0..16 {
+        let id = format!("T-{:03}", mix + 1);
+        let show = parse_json(&ok(&home, &work, &["--json", "show", &id]).stdout);
+        for (index, (key, value)) in fields.iter().enumerate() {
+            let expected = if given(mix, index) {
+                serde_json::json!(value)
+            } else {
+                serde_json::Value::Null
+            };
+            assert_eq!(show["data"][*key], expected, "{key} of mix {mix}: {show}");
+        }
+    }
+}
+
+#[test]
+fn a_question_asked_with_an_area_and_no_priority_stays_a_question() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, file) = setup_proj(&tmp, &doc(""));
+
+    ok(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "t-agent",
+            "ask",
+            "Should it glow?",
+            "--area",
+            "ui",
+        ],
+    );
+    let text = read_text(&file);
+    assert!(
+        text.contains("- owner: —\n- type: question\n- area: ui\n"),
+        "{text}"
+    );
+    ok(
+        &home,
+        &work,
+        &["--agent", "t-agent", "answer", "T-001", "Yes."],
+    );
+}

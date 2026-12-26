@@ -4,11 +4,12 @@ use clap::Args as ClapArgs;
 
 use crate::cli::{CommandKind, CommandMeta, Context, resolve_text_arg};
 use crate::doc::{
-    CANONICAL_HEADING_SEPARATOR, CANONICAL_NOBODY_OWNER, COMBINED_PART_SEPARATOR, LineEdit, Status,
+    CANONICAL_HEADING_SEPARATOR, CANONICAL_NOBODY_OWNER, LineEdit, Status,
     TaskChangeIntent,
     TaskId, sanitize_trimmed_value,
 };
 use crate::error::{ErrorCode, Result, TodoError};
+use crate::ops::task_ops::priority_lines;
 use crate::ops::{
     DocWritePlan, OpsConfig, build_task_json, edit_doc_with_state_and_write,
     matching_section_indices,
@@ -188,22 +189,10 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             lines.push("- status: open".to_string());
             lines.push(format!("- owner: {CANONICAL_NOBODY_OWNER}"));
 
-            let mut combined_parts = Vec::new();
-            if let Some(ref p) = priority_val {
-                combined_parts.push(format!("priority: {p}"));
-            }
-            combined_parts.push("type: question".to_string());
-            // An area that holds the part separator gets a line of its own (T-178).
-            let own_area = area_val
-                .as_deref()
-                .filter(|a| a.contains(COMBINED_PART_SEPARATOR));
-            if let Some(a) = area_val.as_deref().filter(|_| own_area.is_none()) {
-                combined_parts.push(format!("area: {a}"));
-            }
-            lines.push(format!("- {}", combined_parts.join(COMBINED_PART_SEPARATOR)));
-            if let Some(a) = own_area {
-                lines.push(format!("- area: {a}"));
-            }
+            lines.extend(priority_lines(
+                priority_val.as_deref(),
+                &[("type", Some("question")), ("area", area_val.as_deref())],
+            ));
             if let Some(target) = about_val {
                 lines.push(format!("- about: {}", cfg.id_config.format_id(target)));
             }

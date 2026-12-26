@@ -877,6 +877,33 @@ impl StepsInput {
     }
 }
 
+/// The lines of a new entry for its priority and the fields that may share the priority line, given in
+/// the order of `docs/format.md` §10. Only a line that starts with `priority:` is split at the part
+/// separator when it is read (§8), so a field gets a line of its own when there is no priority, or when
+/// its value holds the separator.
+#[must_use]
+pub fn priority_lines(priority: Option<&str>, fields: &[(&str, Option<&str>)]) -> Vec<String> {
+    let mut combined: Vec<String> = priority
+        .map(|p| format!("- priority: {p}"))
+        .into_iter()
+        .collect();
+    let mut own_lines = Vec::new();
+    for (key, value) in fields {
+        let Some(value) = value else { continue };
+        if priority.is_none() || value.contains(COMBINED_PART_SEPARATOR) {
+            own_lines.push(format!("- {key}: {value}"));
+        } else {
+            combined.push(format!("{key}: {value}"));
+        }
+    }
+    let mut lines = Vec::new();
+    if !combined.is_empty() {
+        lines.push(combined.join(COMBINED_PART_SEPARATOR));
+    }
+    lines.extend(own_lines);
+    lines
+}
+
 /// The values of a new task, already validated and trimmed (`todo add`, `add --from`, `apply`).
 #[derive(Debug, Default)]
 pub struct NewTask<'a> {
@@ -929,27 +956,14 @@ impl NewTask<'_> {
             "- status: open".to_string(),
             format!("- owner: {CANONICAL_NOBODY_OWNER}"),
         ];
-        // A value that holds the part separator cannot share the combined line (`docs/format.md` §8): it
-        // gets a line of its own, right after the combined line.
-        let mut combined = Vec::new();
-        let mut own_lines = Vec::new();
-        for (key, value) in [
-            ("priority", self.priority),
-            ("difficulty", self.difficulty),
-            ("type", self.task_type),
-            ("area", self.area),
-        ] {
-            let Some(value) = value else { continue };
-            if key != "priority" && value.contains(COMBINED_PART_SEPARATOR) {
-                own_lines.push(format!("- {key}: {value}"));
-            } else {
-                combined.push(format!("{key}: {value}"));
-            }
-        }
-        if !combined.is_empty() {
-            lines.push(format!("- {}", combined.join(COMBINED_PART_SEPARATOR)));
-        }
-        lines.extend(own_lines);
+        lines.extend(priority_lines(
+            self.priority,
+            &[
+                ("difficulty", self.difficulty),
+                ("type", self.task_type),
+                ("area", self.area),
+            ],
+        ));
         for (key, value) in [
             ("milestone", self.milestone),
             ("goal", self.goal),

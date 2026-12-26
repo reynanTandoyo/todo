@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.11.0 -->
+<!-- todo-tool: 1.12.0 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -4122,6 +4122,39 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-26, claude-main): added
 - note (2026-12-26, phase-T-364-claude): verify deferred
 - note (2026-12-26, phase-T-364-claude): done — Worker and planner rules now name the multi-commit finish and the shared-commit finish, and the always_in_scope folder.
+
+### T-365 · add and ask write type and area on their own lines when there is no priority
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-26T12:03+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
+- priority: P1 · difficulty: 1 · type: bug · area: cli
+- why: GitHub issue 24: 'type: milestone · area: ui' is read back as one type, so the milestone cannot hold tasks
+- summary: An entry added with an area but without a priority was saved so that its type could not be read. It is saved correctly now.
+- files: src/ops/task_ops.rs, src/cli/ask.rs, tests/cmd_combined_line.rs
+- problem: NewTask::lines and ask join difficulty, type and area with ' · ' even when the line does not start with priority; the parser splits only a priority line
+- fix: One function writes these four fields for both: a combined line only when there is a priority, one line per field otherwise (docs/format.md §8)
+- accept: add, apply, add --from and ask with every mix of the four fields read back the given values
+- verify: cargo test --all-features --test cmd_combined_line
+- issue: 24
+- reqs: R-WRITE-1,R-WRITE-11
+- note (2026-12-26, claude-opus): added
+
+### T-366 · check reports a type or difficulty line that holds further fields, with the command that repairs it
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: cli
+- why: GitHub issue 24: lists written by todo 1.12.0 and older already hold such lines, and nothing points at them
+- summary: The check command finds entries that an older version saved wrongly and prints the command that repairs them.
+- depends: T-365
+- files: src/doc/parser.rs, tests/cmd_combined_line.rs, docs/requirements.md, docs/format.md, CHANGELOG.md
+- problem: '- type: milestone · area: ui' is read as one type and check says nothing
+- fix: A warning of the parser with the todo set command that writes the fields apart
+- accept: check reports the line as a problem (exit 1, as for a part that is not key: value); running the printed command makes type and area readable and the line goes
+- verify: cargo test --all-features --test cmd_combined_line
+- issue: 24
+- reqs: R-CHECK-1
+- note (2026-12-26, claude-opus): added
 
 ## Questions
 
