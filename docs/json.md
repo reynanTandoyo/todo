@@ -564,6 +564,8 @@ first group it fits, so no task is in two groups. The example holds one task in 
   `kept_on_purpose` holds the tasks kept above the target with `final` (`R-LEVEL-3`); `unverified`
   the done tasks with a `verify` command and no `verified` line (`R-VERIFY-2`), and it is `[]`
   while `verify = false`.
+- The JSON always has every entry of `unverified`. The text of `plan` shows five of them and counts the rest, so a long
+  history stays short (`R-CHECK-3`).
 - `clean` is `true` when the first four lists are empty; the exit code is then 0, and 1 otherwise.
 - Done, dropped and claimed entries, milestones, ideas and questions are left out.
 - `todo plan <milestone>` limits the lists to the entries below that milestone, and `milestone`
@@ -637,6 +639,17 @@ Problems found (`exit 1`): `ok: false`, `error.code: "BAD_VALUE"`, `error.count`
   "warnings": []
 }
 ```
+
+From todo 1.12 `warnings` holds the same lines as the text output, and `check` groups the warnings of one kind when
+there are more than five of them (`R-CHECK-3`): one line gives the count, the first three IDs and what to do. Five or
+fewer are printed one by one. For example:
+
+```text
+TODO.md: 412 done tasks whose verify command has not passed: T-001, T-002, T-003, … (todo verify --wave runs them; todo check --all lists them)
+```
+
+`todo check --all` gives every warning on its own line, and `todo check --all --json` has each one in `warnings`.
+Problems and the exit code do not change.
 
 ### `todo history --json` (`todo.history.v1`)
 
@@ -917,9 +930,10 @@ An entry written by a write that migrated the file (R-MIG-1) also has `"migrated
 ### `todo done --json` and `todo drop --json` (`newly_ready`, `R-DEP-4`)
 
 A `done` can be refused: `OUT_OF_SCOPE` (exit 1), before anything is written, when `--commit` changed files outside
-the task's `files` (the error names them); `UNCOMMITTED_CHANGES` (exit 1), before any command runs and again after the
-command passed, when a file inside the task's `files` differs from the commit or is new (the error lists them as
-`files_uncommitted`); and `VERIFY_FAILED` (exit 1) when the `verify` command failed or timed out;
+the task's `files` (the error names them, and `files_outside` lists every one); `UNCOMMITTED_CHANGES` (exit 1), before
+any command runs and again after the command passed, when a file inside the task's `files` differs from the commit or
+is new (the error lists them as `files_uncommitted`), or when a later commit changed one of them (`later_commits`, from
+todo 1.12); and `VERIFY_FAILED` (exit 1) when the `verify` command failed or timed out;
 that failed check adds the note `verify failed — <last line>` and leaves the task claimed, and after
 `verify_attempts` failures the task is given back as stuck. Also
 `VERIFY_NOT_RUN` (exit 5) when no shell could start the command; `todo verify` also refuses with it while
@@ -970,6 +984,34 @@ When it finishes the last unfinished entry below a milestone, the milestone appe
 "ready_to_close": [
   { "id": "T-010", "title": "Renderer" }
 ]
+```
+
+From todo 1.12 `data.commit` lists every commit the task records, in the order given: `done --commit` may name
+several, repeated or separated by commas (`R-SCOPE-8`).
+
+From todo 1.12 `done` may finish several tasks that share one commit (`R-SCOPE-9`), for example
+`todo done T-012 T-013 --commit HEAD`. Then `data` is `{"tasks": [...], "newly_ready": [...], "ready_to_close": [...]}`:
+`tasks` holds each finished task with its `check`, and `newly_ready` and `ready_to_close` are as for one task. With one
+task `data` keeps the shape above. The example leaves out the rest of the `TaskJson` keys:
+
+```json
+{
+  "schema": "todo.done.v1",
+  "ok": true,
+  "data": {
+    "tasks": [
+      { "id": "T-012", "status": "done", "check": "passed", "commit": ["1a2b3c4", "9cc2ad2"] },
+      { "id": "T-013", "status": "done", "check": "passed", "commit": ["1a2b3c4"] }
+    ],
+    "newly_ready": [
+      { "id": "T-003", "priority": "P1", "title": "Follow-up task" }
+    ],
+    "ready_to_close": [
+      { "id": "T-010", "title": "Renderer" }
+    ]
+  },
+  "warnings": []
+}
 ```
 
 ### `todo verify <task> --json` and `todo verify --wave --json` (`todo.verify.v1`, `R-VERIFY-1`, `R-VERIFY-2`)
@@ -1233,12 +1275,17 @@ project's `TODO.md`, never searches folders and writes nothing.
 | `NO_GIT_HISTORY` | 5 | `align` without git, outside a repository, in a shallow clone or with no commits | `{"code":"NO_GIT_HISTORY","message":"not inside a git repository"}` |
 | `TOOL_TOO_OLD` | 4 | `TODO.md`, the archive or the project register names a format version this todo does not know; update todo first (R-VER-2) | `{"code":"TOOL_TOO_OLD","message":"format version 3 is newer than this todo 0.7.0 supports; ...","line":1,"file":"TODO.md"}` |
 | `FILES_BUSY` | 1 | `claim` of a task whose `files` overlap a task another agent holds (R-SCOPE-1, R-CLAIM-2); `--force` overrides it | `{"code":"FILES_BUSY","message":"task T-002 shares files with T-001 (claimed by alice); pass --force to claim it anyway","task":"T-002","files_busy":["T-001"]}` |
-| `OUT_OF_SCOPE` | 1 | `done --commit` whose commit changed files outside the task's `files` (R-SCOPE-2); `--force` finishes it and notes the files | `{"code":"OUT_OF_SCOPE","message":"T-001 changed files outside its files: other/x.txt; pass --force to finish it anyway","task":"T-001","files_outside":["other/x.txt"]}` |
-| `UNCOMMITTED_CHANGES` | 1 | `done --commit` on a task whose `files` hold changes that the commit does not hold (R-SCOPE-3); `--force` finishes it and notes the files | `{"code":"UNCOMMITTED_CHANGES","message":"T-001 has changes in its files that the commit does not hold: src/a.rs; commit them and run done again with --commit HEAD, or pass --force to finish it anyway","task":"T-001","files_uncommitted":["src/a.rs"]}` |
+| `OUT_OF_SCOPE` | 1 | `done --commit` whose commit changed files outside the task's `files` (R-SCOPE-2); the message names the way without `--force` (`todo set <task> --add-files <files> --note <why>`) and counts more than 5 files by folder (R-SCOPE-10); `files_outside` always has every file; `--force` finishes it and notes the files | `{"code":"OUT_OF_SCOPE","message":"T-001 changed files outside its files: other/x.txt; add them with todo set T-001 --add-files <files> --note <why>, or pass --force to finish it anyway","task":"T-001","files_outside":["other/x.txt"]}` |
+| `UNCOMMITTED_CHANGES` | 1 | `done --commit` on a task whose `files` hold changes that the commit does not hold (R-SCOPE-3), or that a later commit changed (R-SCOPE-8); `files_uncommitted` lists every such file, and `later_commits` (from todo 1.12) lists the files a later commit changed as `{"file": "b.txt", "commit": "9cc2ad2"}`, left out when there are none; `--force` finishes it and notes the files | `{"code":"UNCOMMITTED_CHANGES","message":"T-001 has changes in its files that the commit does not hold: src/a.rs; commit them and run done again with --commit HEAD, or pass --force to finish it anyway","task":"T-001","files_uncommitted":["src/a.rs"]}` |
 | `DUPLICATE_PROJECT` | 1 | `project add` for a file, or a name, that the project register already has (R-PROJ-1) | `{"code":"DUPLICATE_PROJECT","message":"C:\\Projekte\\TODO.md is already registered as renderer"}` |
 | `VERIFY_FAILED` | 1 | A task's `verify` command failed or timed out: `done` is refused (the task stays claimed, or is given back as `stuck`), or `todo verify <task>` failed (R-VERIFY-1) | `{"code":"VERIFY_FAILED","message":"verify of T-012 failed (exit code 1), so T-012 is not done and stays claimed: tests failed","task":"T-012","exit_code":1,"last_line":"tests failed","timed_out":false,"log":"C:\\Projekte\\.git\\todo\\TODO.md\\verify\\T-012.log"}` |
 | `VERIFY_TOO_LONG` | 1 | `done` on a task whose `verify` line matches a long-build pattern of `verify_refuse`; nothing ran or was written; `--allow-long-verify` runs it (R-VERIFY-8) | `{"code":"VERIFY_TOO_LONG","message":"the verify line of T-001 matches the long-build pattern \"pnpm build\" (verify_refuse), so it was not run; ...","pattern":"pnpm build"}` |
 | `VERIFY_NOT_RUN` | 5 | A `verify` command could not run: no shell could start, or `verify = false` in `todo.toml`; nothing is written (R-VERIFY-1) | `{"code":"VERIFY_NOT_RUN","message":"verify commands are off: verify = false in todo.toml"}` |
+
+From todo 1.12 a refusal or `--force` note that names more than five files (`R-SCOPE-10`) counts them by top folder,
+the largest first, at most five folders, for example `61 files in 08ca7bd (crates/ 38, src/ 15, tests/ 6, ./ 2)` for
+`OUT_OF_SCOPE`: `./` stands for the files next to `TODO.md`, and the folders left out are one last part, `4 in other
+folders`. The JSON error always has every file, in `files_outside` or `files_uncommitted`.
 
 ### `TOOL_TOO_OLD` (`R-VER-2`)
 

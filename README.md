@@ -210,6 +210,7 @@ todo release --all --agent agent-1
 todo block T-012 --note "waiting on API schema" --agent agent-1
 todo unblock T-012 --note "schema merged" --agent agent-1
 todo done T-012 --note "all tests pass" --commit HEAD --agent agent-1
+todo done T-012 T-013 --commit HEAD --agent agent-1
 todo drop T-013 --note "superseded by T-012" --agent agent-1
 todo reopen T-013 --note "needed after all" --agent agent-1
 todo move T-012 --section Done --agent agent-1
@@ -328,6 +329,7 @@ Ada Lovelace <ada@example.org> Ada L <ada@work.invalid>
 todo done T-012 --commit HEAD --agent agent-1
 todo list --by "ada lovelace"
 todo check
+todo check --all
 ```
 
 `list --by <name>` ignores case and implies `--status all`. When `.mailmap` exists, `todo check`
@@ -341,6 +343,7 @@ todo search "timeout"
 todo search "timeout" --archive
 todo log T-012
 todo check
+todo check --all
 todo check --fix --agent agent-1
 todo align
 todo ask "Should retries use exponential backoff?" --agent agent-1
@@ -348,6 +351,10 @@ todo answer T-014 "Yes, cap at 30s" --agent human
 Get-Content tasks.jsonl | todo add --from - --agent coordinator
 Get-Content ops.jsonl | todo apply - --agent coordinator
 ```
+
+`todo check` groups the warnings of one kind when there are more than five of them (a done task whose `verify` has
+not passed, an unfinished task without a summary, a `by` that is not in `.mailmap`): one line gives the count and the
+first three IDs. `todo check --all` prints every warning on its own line.
 
 Task arguments also match unique case-insensitive title substrings (excluding `done` and `dropped`
 tasks). Text options accept `-` (standard input) or `@path` (a UTF-8 file) so quotes, backticks,
@@ -512,6 +519,12 @@ overlap never run at the same time:
 - `done --commit` also checks that the commit holds the task's files as they are on disk, and refuses with
   `UNCOMMITTED_CHANGES` when one of them was changed or added after the commit, so the recorded commit is the one
   that was checked.
+- A task finished in several commits names them all, as in `--commit 1a2b3c4 --commit HEAD`; the files of all of them
+  are checked together with the task's `files`.
+- Tasks that share one commit are finished together, as in `todo done T-012 T-013 --commit HEAD`. The commit's files
+  are compared with the `files` of all of them, and each task keeps its own `files`.
+- `always_in_scope` in `todo.toml` names files that every commit may change, by default `DOSSIER/` (the folder of the
+  `dossier` tool). `done --commit` never counts them as outside a task's files.
 
 ### What `verify` is trusted to do
 
