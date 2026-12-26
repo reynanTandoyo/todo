@@ -74,7 +74,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         .status();
 
     let check_res = if editor_res.as_ref().is_ok_and(|s| s.success()) {
-        Some(collect_problems(ctx, out))
+        Some(collect_problems(ctx, out, false))
     } else {
         None
     };

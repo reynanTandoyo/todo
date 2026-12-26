@@ -37,11 +37,12 @@ pub const META: CommandMeta = CommandMeta {
     name: "check",
     summary: "Check TODO.md for format, dependency, claim, and state problems",
     kind: CommandKind::Read,
-    details: "Reports problems as `file:line: message` and exits 1 if any are found, or 0 when clean. Pass `--fix` (with `--agent`) to make mechanical repairs only: canonical IDs and separators, missing `status: open`, leftover temporary files, and outdated rules blocks. A warning that does not change the exit code: each unfinished task at or below the target level whose detail is incomplete, with what it lacks (R-DETAIL-2). Also a warning that does not change the exit code: each task or milestone that is not done or dropped and has no `summary` (R-WRITE-19).",
+    details: "Reports problems as `file:line: message` and exits 1 if any are found, or 0 when clean. Pass `--fix` (with `--agent`) to make mechanical repairs only: canonical IDs and separators, missing `status: open`, leftover temporary files, and outdated rules blocks. A warning that does not change the exit code: each unfinished task at or below the target level whose detail is incomplete, with what it lacks (R-DETAIL-2). Also a warning that does not change the exit code: each task or milestone that is not done or dropped and has no `summary` (R-WRITE-19). More than 5 warnings of one kind (done tasks whose `verify` command has not passed, entries without a summary, a `by` that is not in `.mailmap`) become one line with the count and the first IDs, after the other warnings; `--all` prints each of them (R-CHECK-3).",
     examples: &[
         "todo check",
         "todo check --fix --agent agent-1",
         "todo check --json",
+        "todo check --all",
     ],
 };
 
@@ -51,6 +52,9 @@ pub struct Args {
     /// Make mechanical repairs only (canonical IDs/separators, missing `status: open`, leftover `.tmp` files, outdated rules blocks).
     #[arg(long)]
     pub fix: bool,
+    /// Print every warning on its own line; without it, more than 5 warnings of the same kind become one line.
+    #[arg(long)]
+    pub all: bool,
 }
 
 /// One problem reported by `todo check` (`R-CHECK-1`, `R-OUT-4`).
@@ -83,7 +87,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         apply_mechanical_fixes(ctx, out)?;
     }
 
-    let (label, problems) = collect_problems(ctx, out)?;
+    let (label, problems) = collect_problems(ctx, out, args.all)?;
 
     if problems.is_empty() {
         if out.is_json() {
@@ -117,10 +121,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     .with_detail("problems", json!(problems)))
 }
 
-/// Runs all `check` validations on the active `TODO.md` and returns `(file_label, problems)`.
+/// Runs all `check` validations on the active `TODO.md` and returns `(file_label, problems)`. `all`
+/// prints every warning on its own line (`R-CHECK-3`); it changes no problem.
 pub(crate) fn collect_problems(
     ctx: &Context,
     out: &mut Output,
+    all: bool,
 ) -> Result<(String, Vec<CheckProblem>)> {
     let found = ctx.find_todo(out)?;
     let cfg = OpsConfig::load_next_to(&found.path)?;
@@ -181,24 +187,27 @@ pub(crate) fn collect_problems(
             let now = current_time();
             check_tasks(&doc, archive.as_ref(), &cfg, &label, now, &mut problems);
 
-            // 3b. `by` names against `.mailmap` (warnings only; R-WRITE-16).
-            warn_unmapped_by(&doc, &found.path, &label, out);
-
-            // 3c. `files` entries that leave the folder of TODO.md, or name a folder without the trailing / (warnings only; R-SCOPE-1).
+            // 3a. `files` entries that leave the folder of TODO.md, or name a folder without the trailing / (warnings only; R-SCOPE-1).
             warn_files_entries(&doc, &found.path, &label, out);
 
-            // 3d. Done tasks whose `verify` command has not passed yet (warnings only; R-VERIFY-2).
-            warn_unverified_done(&doc, &cfg, &label, out);
-
-            // 3e. Unfinished tasks at or below the target level whose detail is incomplete (warnings
+            // 3b. Unfinished tasks at or below the target level whose detail is incomplete (warnings
             //     only; R-DETAIL-2).
             warn_detail_gaps(&doc, archive.as_ref(), &cfg, &label, out);
 
-            // 3f. Unfinished tasks and milestones without a summary (warnings only; R-WRITE-19).
-            warn_missing_summaries(&doc, &label, out);
-
-            // 3g. Unfinished tasks whose `verify` line cannot work (warnings only; R-CHECK-1).
+            // 3c. Unfinished tasks whose `verify` line cannot work (warnings only; R-CHECK-1).
             warn_verify_lines(&doc, &found.path, &cfg, &label, out);
+
+            // 3d. Done tasks whose `verify` command has not passed yet (warnings only; R-VERIFY-2).
+            //     Grouped when there are many (R-CHECK-3).
+            warn_unverified_done(&doc, &cfg, &label, all, out);
+
+            // 3e. Unfinished tasks and milestones without a summary (warnings only; R-WRITE-19).
+            //     Grouped when there are many (R-CHECK-3).
+            warn_missing_summaries(&doc, &label, all, out);
+
+            // 3f. `by` names against `.mailmap` (warnings only; R-WRITE-16). Grouped by name
+            //     (R-CHECK-3).
+            warn_unmapped_by(&doc, &found.path, &label, all, out);
 
             // 4. Dependency checks (missing IDs, dropped dependencies, cycles; R-DEP-3).
             check_dependencies(&doc, archive.as_ref(), &label, &mut problems);
@@ -460,9 +469,49 @@ fn warn_verify_lines(
     }
 }
 
+/// More warnings of one kind than this are printed as one line in `check`; up to this many are
+/// printed one by one (`R-CHECK-3`).
+const GROUP_ABOVE: usize = 5;
+
+/// How many IDs the one line of a group of warnings names, before the `…` (`R-CHECK-3`).
+const GROUP_IDS: usize = 3;
+
+/// One warning of a group: the line number, the ID and the text after the ID (`R-CHECK-3`).
+type GroupRow = (usize, String, String);
+
+/// Warns about the rows of one kind of warning (`R-CHECK-3`). When `all` is set, or there are at most
+/// `GROUP_ABOVE` rows, each row is one warning. Otherwise there is one warning with the count, the
+/// first `GROUP_IDS` IDs and the command that lists them all; `hint` comes before that command.
+fn warn_group(
+    out: &mut Output,
+    label: &str,
+    all: bool,
+    rows: &[GroupRow],
+    what: &str,
+    hint: &str,
+) {
+    if all || rows.len() <= GROUP_ABOVE {
+        for (line, id, text) in rows {
+            out.warn(format!("{label}:{line}: {id}: {text}"));
+        }
+        return;
+    }
+    let count = rows.len();
+    let ids: Vec<&str> = rows
+        .iter()
+        .take(GROUP_IDS)
+        .map(|(_, id, _)| id.as_str())
+        .collect();
+    out.warn(format!(
+        "{label}: {count} {what}: {}, \u{2026} ({hint}todo check --all lists them)",
+        ids.join(", ")
+    ));
+}
+
 /// Warns about every `by` value that is not a proper name in the repository's `.mailmap`
-/// (`R-WRITE-16`). Does nothing without a `.mailmap`; never changes the exit code.
-fn warn_unmapped_by(doc: &Document, todo_path: &Path, label: &str, out: &mut Output) {
+/// (`R-WRITE-16`). Does nothing without a `.mailmap`; never changes the exit code. The rows are
+/// grouped by name, in the order each name first appears, compared without case (`R-CHECK-3`).
+fn warn_unmapped_by(doc: &Document, todo_path: &Path, label: &str, all: bool, out: &mut Output) {
     let Some(root) = todo_path.parent().and_then(repo_root) else {
         return;
     };
@@ -470,6 +519,7 @@ fn warn_unmapped_by(doc: &Document, todo_path: &Path, label: &str, out: &mut Out
         return;
     };
     let names = mailmap_proper_names(&String::from_utf8_lossy(&bytes));
+    let mut groups: Vec<(String, Vec<GroupRow>)> = Vec::new();
     for task in &doc.tasks {
         let Some(by) = task.field_value("by") else {
             continue;
@@ -477,31 +527,51 @@ fn warn_unmapped_by(doc: &Document, todo_path: &Path, label: &str, out: &mut Out
         if by.is_empty() || names.iter().any(|n| n.eq_ignore_ascii_case(by)) {
             continue;
         }
-        out.warn(format!(
-            "{label}:{}: {}: by {by:?} is not a name in .mailmap",
+        let row = (
             task.heading_line + 1,
-            doc.id_config.format_id(task.id)
-        ));
+            doc.id_config.format_id(task.id),
+            format!("by {by:?} is not a name in .mailmap"),
+        );
+        match groups
+            .iter()
+            .position(|(name, _)| name.eq_ignore_ascii_case(by))
+        {
+            Some(index) => groups[index].1.push(row),
+            None => groups.push((by.to_string(), vec![row])),
+        }
+    }
+    for (by, rows) in &groups {
+        let what = format!("tasks with by {by:?}, which is not a name in .mailmap");
+        warn_group(out, label, all, rows, &what, "");
     }
 }
 
 /// Warns about each done task that has a `verify` command and no `verified` line (`R-VERIFY-2`).
 /// Nothing is warned about while `verify = false`, since no check can pass then. Never changes the
-/// exit code.
-fn warn_unverified_done(doc: &Document, cfg: &OpsConfig, label: &str, out: &mut Output) {
+/// exit code. More than `GROUP_ABOVE` of them become one line (`R-CHECK-3`).
+fn warn_unverified_done(doc: &Document, cfg: &OpsConfig, label: &str, all: bool, out: &mut Output) {
     if !cfg.verify_enabled {
         return;
     }
+    let mut rows: Vec<GroupRow> = Vec::new();
     for task in &doc.tasks {
         if !awaits_verified(task) {
             continue;
         }
-        out.warn(format!(
-            "{label}:{}: {}: done, but its verify command has not passed (todo verify --wave)",
+        rows.push((
             task.heading_line + 1,
-            doc.id_config.format_id(task.id)
+            doc.id_config.format_id(task.id),
+            "done, but its verify command has not passed (todo verify --wave)".to_string(),
         ));
     }
+    warn_group(
+        out,
+        label,
+        all,
+        &rows,
+        "done tasks whose verify command has not passed",
+        "todo verify --wave runs them; ",
+    );
 }
 
 /// Warns about each unfinished task at or below the target level whose detail is incomplete, with
@@ -532,8 +602,10 @@ fn warn_detail_gaps(
 }
 
 /// Warns about each task or milestone that is not done or dropped and has no `summary`
-/// (`R-WRITE-19`). A question and an idea are not warned about. Never changes the exit code.
-fn warn_missing_summaries(doc: &Document, label: &str, out: &mut Output) {
+/// (`R-WRITE-19`). A question and an idea are not warned about. Never changes the exit code. More
+/// than `GROUP_ABOVE` of them become one line (`R-CHECK-3`).
+fn warn_missing_summaries(doc: &Document, label: &str, all: bool, out: &mut Output) {
+    let mut rows: Vec<GroupRow> = Vec::new();
     for task in &doc.tasks {
         if task.status.is_finished()
             || !matches!(task.kind(), EntryKind::Task | EntryKind::Milestone)
@@ -542,11 +614,19 @@ fn warn_missing_summaries(doc: &Document, label: &str, out: &mut Output) {
             continue;
         }
         let id = doc.id_config.format_id(task.id);
-        out.warn(format!(
-            "{label}:{}: {id}: no summary: write one or two plain sentences for people with todo set {id} --summary",
-            task.heading_line + 1
-        ));
+        let text = format!(
+            "no summary: write one or two plain sentences for people with todo set {id} --summary"
+        );
+        rows.push((task.heading_line + 1, id, text));
     }
+    warn_group(
+        out,
+        label,
+        all,
+        &rows,
+        "unfinished tasks or milestones without a summary",
+        "write each with todo set <ID> --summary; ",
+    );
 }
 
 /// Dependency checks: missing IDs, dropped dependencies, cycles (`R-DEP-3`).
