@@ -2,7 +2,7 @@
 # DEC-083 · This repository works on main only; the dev branch is gone. phase.toml targets m
 
 - kind: decision
-- status: approved
+- status: superseded
 - created: 2026-12-18T22:17:36+01:00
 - author: reyna
 - via: reyna - claude opus 5.5
@@ -11,8 +11,11 @@
 - topic: process,release
 - supersedes: DEC-079
 - code: phase.toml, AGENTS.md
+- valid-until: 2026-12-27T00:44:45+01:00
+- superseded-by: DEC-092
 - history: 2026-12-18T22:17:36+01:00 reyna via reyna - claude opus 5.5: created
 - history: 2026-12-18T22:17:36+01:00 reyna via reyna - claude opus 5.5: approved
+- history: 2026-12-27T00:44:45+01:00 reyna via reyna - claude opus 5.6: superseded — by DEC-092
 
 ## Decision
 
