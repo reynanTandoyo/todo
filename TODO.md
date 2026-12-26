@@ -4165,10 +4165,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-26, claude-opus): done — check names the joined line and the todo set command that repairs it; the later change of CHANGELOG.md is the 1.12.1 heading
 
 ### T-367 · Run the tests of a cycle through phase test-changed
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-27T00:05+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P0 · difficulty: 2 · type: chore · area: process
 - why: phase 1.10.0 refuses phase start unless the tests run through phase test-changed
 - summary: The delivery cycle now picks exactly the tests a change needs instead of running all of them every time.
@@ -4178,9 +4176,13 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - fix: test_cmd = phase test-changed, the quick checks as test stages, rust_args = --all-features, test_scope back to its default
 - accept: phase test-changed finds all 165 units, --all passes, --audit prints no MISSED, a changed source file selects the right units
 - verify: phase test-changed --dry-run
+- verified: 2026-12-27
+- commit: 0bcd7cb, 00f2431
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
 - note (2026-12-27, claude-opus): files added: src/cli/mod.rs — phase finds unit-test modules only through plain mod lines; cli::report and cli::help::update were declared by a macro and their 12 tests were left out
 - note (2026-12-27, claude-opus): files added: src/cli/ — cargo fmt skips modules that a macro declares, so 40 command files were never formatted; they are now
+- note (2026-12-27, claude-opus): done — 167 units and 1387 tests, as with cargo test; --audit printed no MISSED; a run without changes picks 5 units; a change under src picks all, because every test uses the library or the program
 
 ## Questions
 
