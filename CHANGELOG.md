@@ -4,6 +4,36 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+## [1.12.0] - 2026-12-26
+
+GitHub issues 18 to 23. The file format stays version 3.
+
+### Added
+
+- `done T-001 T-002 T-003 --commit HEAD` finishes several tasks that share a commit, all or none. The
+  files of the commit are compared with the `files` of all of them together, each task keeps its own
+  `files`, each distinct `verify` command runs once, and each note names the others (`R-SCOPE-9`, issue 19).
+- `done --commit` and `set --commit` take several commits, repeated or separated by commas, and record all
+  of them; so does the `commit` of a `done` operation of `apply` (`R-SCOPE-8`, issue 23).
+- `always_in_scope` in `todo.toml` names files that every commit may change, `["DOSSIER/"]` by default
+  (`R-SCOPE-11`, issue 21).
+- `todo check --all` and `todo plan --all` print every line that is grouped now (`R-CHECK-3`).
+
+### Changed
+
+- `check` prints more than 5 warnings of one kind as one line with the count, after the other warnings, and
+  the text of `plan` shows 5 of the done tasks that are not verified and counts the rest. `plan --json`
+  still has every entry (`R-CHECK-3`, issue 18).
+- A refusal or a `--force` note with more than 5 files counts them by folder; the JSON error still has every
+  file. The refusal of a file outside the task also names `set --add-files` (`R-SCOPE-10`, issue 20).
+- When a later commit changed a file of the task, `done` says so and names that commit, instead of asking to
+  commit the file. The JSON error lists these files as `later_commits` (`R-SCOPE-8`, issue 23).
+
+### Fixed
+
+- `set --add-files` with files the task already lists no longer drops its note and the other changes of the
+  same command. It answers `--json` with the task, and an empty list is a usage error (`R-SCOPE-6`, issue 22).
+
 ## [1.11.0] - 2026-12-25
 
 A new page for all projects. The file format stays version 3.
