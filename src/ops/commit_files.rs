@@ -5,6 +5,7 @@
 //! git is used only when it is on `PATH`. Without it, or outside a repository, the answer is
 //! [`CommitScope::NoGit`] and nothing is checked.
 
+use std::collections::HashMap;
 use std::io::ErrorKind;
 use std::path::Path;
 use std::process::Command;
@@ -14,8 +15,14 @@ use crate::error::{ErrorCode, Result, TodoError};
 use crate::ops::config::OpsConfig;
 use crate::ops::scope::{CommitScope, path_in_scope, same_path};
 
-/// A file of the folder that the commits of a task do not hold (R-SCOPE-3).
-pub type Uncommitted = String;
+/// A file of the folder that the commits of a task do not hold (R-SCOPE-3). `later_commit` is the
+/// short hash of the newest later commit that changed the file, when the file is as `HEAD` holds it
+/// (R-SCOPE-8); it is `None` when the file has uncommitted changes, or when no commit names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uncommitted {
+    pub path: String,
+    pub later_commit: Option<String>,
+}
 
 /// Runs `git <args>` in `dir`; its standard output when git ran and succeeded, otherwise `None`.
 fn git_stdout(dir: Option<&Path>, args: &[&str]) -> Option<Vec<u8>> {
@@ -33,46 +40,6 @@ pub fn in_git_repository(dir: Option<&Path>) -> bool {
     git_stdout(dir, &["rev-parse", "--git-dir"]).is_some()
 }
 
-/// What `done` needs from git before the lock (R-SCOPE-2) for the `commit` it was given: any name git
-/// knows, such as a hash or `HEAD`. Without git the answer is [`CommitScope::NoGit`]; without a
-/// commit, [`CommitScope::NoCommit`]. Otherwise it lists the files the commit changed, except the
-/// files that are always allowed (`always_allowed`, such as `TODO.md` and the archive file).
-pub fn commit_scope(
-    dir: Option<&Path>,
-    commit: Option<&str>,
-    always_allowed: &[&str],
-) -> Result<CommitScope> {
-    if !in_git_repository(dir) {
-        return Ok(CommitScope::NoGit);
-    }
-    let Some(commit) = commit else {
-        return Ok(CommitScope::NoCommit);
-    };
-    let changed = changed_files(dir, commit)?
-        .into_iter()
-        .filter(|path| !always_allowed.iter().any(|name| same_path(path, name)))
-        .collect();
-    Ok(CommitScope::Changed {
-        commits: vec![commit.to_string()],
-        files: changed,
-    })
-}
-
-/// [`commit_scope`] for the TODO.md at `todo_file`, as `done` and the `done` operations of `apply`
-/// ask it (R-SCOPE-2): `TODO.md` itself and the archive file, `archive_file`, are always allowed.
-pub fn scope_of_commit(
-    todo_file: &Path,
-    archive_file: &str,
-    commit: Option<&str>,
-) -> Result<CommitScope> {
-    let folder = todo_file.parent().filter(|p| !p.as_os_str().is_empty());
-    let todo_name = todo_file
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    commit_scope(folder, commit, &[todo_name.as_str(), archive_file])
-}
-
 /// The file name of `todo_file`, such as `TODO.md`; empty when it has none.
 fn todo_file_name(todo_file: &Path) -> String {
     todo_file
@@ -81,10 +48,10 @@ fn todo_file_name(todo_file: &Path) -> String {
         .unwrap_or_default()
 }
 
-/// [`scope_of_commit`] for the commits of a task (R-SCOPE-8): the files that all of `commits` changed,
-/// each once, in the order found. `TODO.md`, the archive file and every file that `always_in_scope`
-/// covers (R-SCOPE-11) are left out. Without git in the folder of `todo_file` the answer is
-/// [`CommitScope::NoGit`]; without a commit, [`CommitScope::NoCommit`].
+/// What `done` needs from git before the lock for the commits of a task (R-SCOPE-2, R-SCOPE-8): the
+/// files that all of `commits` changed, each once, in the order found. `TODO.md`, the archive file and
+/// every file that `always_in_scope` covers (R-SCOPE-11) are left out. Without git in the folder of
+/// `todo_file` the answer is [`CommitScope::NoGit`]; without a commit, [`CommitScope::NoCommit`].
 pub fn scope_of_commits(
     todo_file: &Path,
     cfg: &OpsConfig,
@@ -263,11 +230,51 @@ fn newest_of(dir: &Path, commits: &[String]) -> Vec<String> {
     }
 }
 
+/// The newest later commit that names each of the files, from one `git log` in `folder`: the commits
+/// that `HEAD` has and none of `newest` has (R-SCOPE-8). Git lists the newest commit first, so the
+/// first commit that names a file is its newest one; the map gives its short hash. Empty when git fails.
+fn later_commits_of(folder: &Path, newest: &[String]) -> HashMap<String, String> {
+    let mut args: Vec<String> = [
+        "-c",
+        "core.quotePath=false",
+        "log",
+        "-m",
+        "--first-parent",
+        "--no-renames",
+        "--relative",
+        "--name-only",
+        "--format=%x01%h",
+        "HEAD",
+    ]
+    .map(str::to_string)
+    .to_vec();
+    args.extend(newest.iter().map(|commit| format!("^{commit}")));
+    args.push("--".to_string());
+    let refs: Vec<&str> = args.iter().map(String::as_str).collect();
+    let Some(log) = git_stdout(Some(folder), &refs) else {
+        return HashMap::new();
+    };
+    // A line that starts with the byte 1 is a commit; the other non-empty lines are files it changed.
+    let mut named: HashMap<String, String> = HashMap::new();
+    let mut commit: Option<String> = None;
+    for line in String::from_utf8_lossy(&log).lines() {
+        if let Some(hash) = line.strip_prefix('\u{1}') {
+            commit = Some(hash.trim().to_string());
+        } else if let Some(hash) = commit.as_ref().filter(|_| !line.is_empty()) {
+            named
+                .entry(line.to_string())
+                .or_insert_with(|| hash.clone());
+        }
+    }
+    named
+}
+
 /// The files of the folder of `todo_file` that the commits of a task do not hold as they are on disk
 /// (R-SCOPE-3). The folder is compared with the newest of `commits`, and a file counts as held when one
 /// of those commits holds it. `TODO.md` and the archive file are always allowed. `always_in_scope` is
-/// not used here (R-SCOPE-11): a file it covers must still be committed. Empty without git
-/// ([`CommitScope::NoGit`]) or without commits.
+/// not used here (R-SCOPE-11): a file it covers must still be committed. A file that differs from
+/// `HEAD` too has uncommitted changes; any other file names the newest later commit that changed it
+/// (R-SCOPE-8). Empty without git ([`CommitScope::NoGit`]) or without commits.
 pub fn uncommitted_files(
     todo_file: &Path,
     folder: &Path,
@@ -280,17 +287,40 @@ pub fn uncommitted_files(
     }
     let todo_name = todo_file_name(todo_file);
     let allowed = [todo_name.as_str(), cfg.archive_file.as_str()];
+    let newest = newest_of(folder, commits);
     let mut lists: Vec<Vec<String>> = Vec::new();
-    for commit in newest_of(folder, commits) {
-        lists.push(worktree_differences(folder, &commit, &allowed)?);
+    for commit in &newest {
+        lists.push(worktree_differences(folder, commit, &allowed)?);
     }
     let Some((first, rest)) = lists.split_first() else {
         return Ok(Vec::new());
     };
-    Ok(first
+    let left: Vec<&String> = first
         .iter()
         .filter(|file| rest.iter().all(|list| list.contains(file)))
-        .cloned()
+        .collect();
+    if left.is_empty() {
+        return Ok(Vec::new());
+    }
+    let differs_from_head = worktree_differences(folder, "HEAD", &allowed)?;
+    let later = if left.iter().all(|file| differs_from_head.contains(file)) {
+        HashMap::new()
+    } else {
+        later_commits_of(folder, &newest)
+    };
+    Ok(left
+        .into_iter()
+        .map(|path| {
+            let later_commit = if differs_from_head.contains(path) {
+                None
+            } else {
+                later.get(path).cloned()
+            };
+            Uncommitted {
+                path: path.clone(),
+                later_commit,
+            }
+        })
         .collect())
 }
 

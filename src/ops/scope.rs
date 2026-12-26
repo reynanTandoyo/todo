@@ -13,6 +13,7 @@ use serde_json::json;
 
 use crate::doc::{Document, Status, Task, TaskId, agent_names_equal};
 use crate::error::{ErrorCode, Result, TodoError};
+use crate::ops::commit_files::Uncommitted;
 use crate::ops::config::OpsConfig;
 
 /// How an entry of `files` names what it covers.
@@ -798,16 +799,17 @@ pub fn check_shared_commit(
     .with_detail("files_outside", json!(outside)))
 }
 
-/// Checks that the commit `done --commit` names holds the task's files as they are on disk
-/// (`R-SCOPE-3`). `differences` are the files that the commit does not hold, in the folder where
-/// the `verify` command runs, relative to the folder of `TODO.md` with `/` separators. The caller
-/// leaves out `TODO.md` and the archive file, which never count. The ones inside the task's
-/// `files` are its uncommitted changes. A task without `files` is not checked. Without `force`
-/// such a file refuses `done` (`UNCOMMITTED_CHANGES`); with `force` the returned note records the
-/// files.
+/// Checks that the commits `done --commit` names hold the task's files as they are on disk
+/// (`R-SCOPE-3`). `differences` are the files that the commits do not hold, in the folder where
+/// the `verify` command runs, relative to the folder of `TODO.md` with `/` separators; the caller
+/// leaves out `TODO.md` and the archive file, which never count. The ones inside the task's `files`
+/// are checked: a file with uncommitted changes (`later_commit` is `None`) refuses `done` with the
+/// first part of the message; a file that a later commit changed (R-SCOPE-8) refuses it with the
+/// second part, which names that commit. Both come with `UNCOMMITTED_CHANGES`. A task without
+/// `files` is not checked. With `force` the returned note records both kinds.
 pub fn check_done_committed(
     task: &Task,
-    differences: &[String],
+    differences: &[Uncommitted],
     force: bool,
     id_str: &str,
 ) -> Result<Option<String>> {
@@ -815,28 +817,65 @@ pub fn check_done_committed(
         return Ok(None);
     };
     let entries = parse_files(files);
-    let kept: Vec<&str> = differences
+    let kept: Vec<&Uncommitted> = differences
         .iter()
-        .map(String::as_str)
-        .filter(|path| path_in_scope(&entries, path))
+        .filter(|file| path_in_scope(&entries, &file.path))
         .collect();
     if kept.is_empty() {
         return Ok(None);
     }
-    let list = files_text(&kept, &[]);
-    if force {
-        return Ok(Some(format!(
-            "forced done with uncommitted changes: {list}"
-        )));
-    }
-    Err(TodoError::new(
-        ErrorCode::UncommittedChanges,
-        format!(
+    let uncommitted: Vec<&str> = kept
+        .iter()
+        .filter(|file| file.later_commit.is_none())
+        .map(|file| file.path.as_str())
+        .collect();
+    let later: Vec<(&str, &str)> = kept
+        .iter()
+        .filter_map(|file| {
+            file.later_commit
+                .as_deref()
+                .map(|commit| (file.path.as_str(), commit))
+        })
+        .collect();
+    let later_texts: Vec<String> = later
+        .iter()
+        .map(|(path, commit)| format!("{path} ({commit})"))
+        .collect();
+    let later_refs: Vec<&str> = later_texts.iter().map(String::as_str).collect();
+
+    let mut parts: Vec<String> = Vec::new();
+    let mut notes: Vec<String> = Vec::new();
+    if !uncommitted.is_empty() {
+        let list = files_text(&uncommitted, &[]);
+        parts.push(format!(
             "{id_str} has changes in its files that the commit does not hold: {list}; commit them and run done again with --commit HEAD, or pass --force to finish it anyway"
-        ),
-    )
-    .with_task(id_str)
-    .with_detail("files_uncommitted", json!(kept)))
+        ));
+        notes.push(format!("forced done with uncommitted changes: {list}"));
+    }
+    if !later_refs.is_empty() {
+        let list = files_text(&later_refs, &[]);
+        parts.push(format!(
+            "{id_str} has files that a later commit changed: {list}; if that commit belongs to {id_str}, name it too with a second --commit, or pass --force to finish it anyway"
+        ));
+        notes.push(format!(
+            "forced done with files changed in later commits: {list}"
+        ));
+    }
+    if force {
+        return Ok(Some(notes.join("; ")));
+    }
+    let paths: Vec<&str> = kept.iter().map(|file| file.path.as_str()).collect();
+    let mut err = TodoError::new(ErrorCode::UncommittedChanges, parts.join(". "))
+        .with_task(id_str)
+        .with_detail("files_uncommitted", json!(paths));
+    if !later.is_empty() {
+        let pairs: Vec<serde_json::Value> = later
+            .iter()
+            .map(|(file, commit)| json!({"file": file, "commit": commit}))
+            .collect();
+        err = err.with_detail("later_commits", json!(pairs));
+    }
+    Err(err)
 }
 
 #[cfg(test)]
@@ -858,7 +897,19 @@ mod tests {
         Document::parse_bytes_with_config(text.as_bytes(), crate::doc::IdConfig::default()).unwrap()
     }
 
-    fn differences(paths: &[&str]) -> Vec<String> {
+    /// The files of `paths` as uncommitted changes: no later commit changed them.
+    fn differences(paths: &[&str]) -> Vec<Uncommitted> {
+        paths
+            .iter()
+            .map(|path| Uncommitted {
+                path: (*path).to_string(),
+                later_commit: None,
+            })
+            .collect()
+    }
+
+    /// The names of `paths`, as `CommitScope::Changed` holds the files a commit changed.
+    fn names(paths: &[&str]) -> Vec<String> {
         paths.iter().map(|path| (*path).to_string()).collect()
     }
 
@@ -894,6 +945,42 @@ mod tests {
         assert_eq!(
             note.as_deref(),
             Some("forced done with uncommitted changes: src/a.rs")
+        );
+    }
+
+    #[test]
+    fn a_file_with_uncommitted_changes_and_one_a_later_commit_changed_give_both_parts() {
+        let doc = document(Some("src/"));
+        let items = vec![
+            Uncommitted {
+                path: "src/a.rs".to_string(),
+                later_commit: None,
+            },
+            Uncommitted {
+                path: "src/b.rs".to_string(),
+                later_commit: Some("9cc2ad2".to_string()),
+            },
+        ];
+        let err = check_done_committed(&doc.tasks[0], &items, false, "T-001").unwrap_err();
+        assert_eq!(err.code, ErrorCode::UncommittedChanges);
+        assert_eq!(
+            err.message,
+            "T-001 has changes in its files that the commit does not hold: src/a.rs; commit them and run done again with --commit HEAD, or pass --force to finish it anyway. T-001 has files that a later commit changed: src/b.rs (9cc2ad2); if that commit belongs to T-001, name it too with a second --commit, or pass --force to finish it anyway"
+        );
+        assert_eq!(
+            err.details.extra.get("files_uncommitted"),
+            Some(&json!(["src/a.rs", "src/b.rs"]))
+        );
+        assert_eq!(
+            err.details.extra.get("later_commits"),
+            Some(&json!([{"file": "src/b.rs", "commit": "9cc2ad2"}]))
+        );
+        let note = check_done_committed(&doc.tasks[0], &items, true, "T-001").unwrap();
+        assert_eq!(
+            note.as_deref(),
+            Some(
+                "forced done with uncommitted changes: src/a.rs; forced done with files changed in later commits: src/b.rs (9cc2ad2)"
+            )
         );
     }
 
@@ -1106,7 +1193,7 @@ mod tests {
     fn commit_of(paths: &[&str]) -> CommitScope {
         CommitScope::Changed {
             commits: vec!["abc1234".to_string()],
-            files: differences(paths),
+            files: names(paths),
         }
     }
 
@@ -1156,7 +1243,7 @@ mod tests {
             scope,
             CommitScope::Changed {
                 commits: vec!["abc1234".to_string()],
-                files: differences(&["src/c.rs"]),
+                files: names(&["src/c.rs"]),
             }
         );
     }

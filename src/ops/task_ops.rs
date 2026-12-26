@@ -12,6 +12,7 @@ use crate::doc::{
     COMBINED_PART_SEPARATOR, Document, EntryKind, LineEdit, Status, Task, agent_names_equal,
 };
 use crate::error::{ErrorCode, Result, TodoError};
+use crate::ops::commit_files::Uncommitted;
 use crate::ops::milestone;
 use crate::ops::pipeline::{build_claim_edits_with_note, build_release_edits};
 use crate::ops::rules::{
@@ -102,7 +103,7 @@ pub enum TaskOp<'a> {
         scope: &'a CommitScope,
         /// The files of the folder that the commit does not hold, asked of git before the lock
         /// (`R-SCOPE-3`); checked against the task's `files` when the change is written.
-        uncommitted: &'a [String],
+        uncommitted: &'a [Uncommitted],
         /// What the check did, recorded with the change (`R-VERIFY-1`).
         check: DoneCheck<'a>,
         /// `done --from-blocked` (`R-WRITE-22`): the task is `blocked` and is closed in one step;
