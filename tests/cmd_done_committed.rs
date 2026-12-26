@@ -234,10 +234,25 @@ fn a_later_commit_changing_the_files_refuses_done_of_an_earlier_commit() {
     let first = git(&p.work, &["rev-parse", "HEAD"]);
     write(&p.work, "src/a.rs", "pub fn a() { second }\n");
     commit(&p.work, &["src/a.rs"], "T-001: second");
+    let second = git(&p.work, &["rev-parse", "--short", "HEAD"]);
     let before = fs::read(&p.todo).expect("read TODO.md");
 
     let out = done(&p, &["--commit", &first]);
-    assert_refused_uncommitted(&out, &["src/a.rs"]);
+    assert_eq!(out.status.code(), Some(1), "{}", parse_json(&out.stdout));
+    let json = parse_json(&out.stdout);
+    assert_eq!(json["error"]["code"], "UNCOMMITTED_CHANGES", "{json}");
+    assert_eq!(
+        json["error"]["files_uncommitted"],
+        json!(["src/a.rs"]),
+        "{json}"
+    );
+    // The file is committed already, so the message names the later commit (R-SCOPE-8).
+    assert!(
+        json["error"]["message"].as_str().is_some_and(|m| m
+            .contains(&format!("src/a.rs ({second})"))
+            && m.contains("second --commit")),
+        "{json}"
+    );
     assert_eq!(fs::read(&p.todo).expect("read TODO.md"), before);
 }
 

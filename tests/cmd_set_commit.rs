@@ -163,7 +163,7 @@ fn set_commit_checks_the_files_of_every_commit() {
     let out = run_todo(&home, &work, &args, &[("TODO_TEST_NOW", NOW)]).expect("run todo");
     assert_eq!(out.status.code(), Some(1), "{}", stderr_text(&out));
     assert!(
-        stderr_text(&out).contains("OUT_OF_SCOPE"),
+        stderr_text(&out).contains("outside its files: src/other.rs"),
         "{}",
         stderr_text(&out)
     );
