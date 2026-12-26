@@ -250,3 +250,52 @@ fn apply_refuses_uncommitted_changes_before_the_verify_command_runs() {
     );
     assert_eq!(fs::read(&p.todo).expect("read TODO.md"), before);
 }
+
+#[test]
+fn apply_done_records_several_commits() {
+    let p = two_tasks(Some("src/"));
+    repo_with_first_commit(&p);
+    write(&p.work, "src/b.rs", "pub fn b() {}\n");
+    commit(&p.work, &["src/b.rs"], "T-001: second part");
+    let first = git(&p.work, &["rev-parse", "--short", "HEAD~1"]);
+    let second = git(&p.work, &["rev-parse", "--short", "HEAD"]);
+    let both = format!("{first}, {second}");
+
+    let out = apply(&p, &[done_op(Some(both.as_str())).as_str()], &[]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = read_text(&p.todo);
+    assert!(text.contains("- status: done\n"), "{text}");
+    assert!(
+        text.contains(&format!("- commit: {first}, {second}\n")),
+        "{text}"
+    );
+}
+
+#[test]
+fn apply_done_checks_the_files_of_every_commit() {
+    let p = two_tasks(Some("src/"));
+    git(&p.work, &["init", "-q"]);
+    write(&p.work, "notes.txt", "outside the files\n");
+    commit(&p.work, &["TODO.md", "notes.txt"], "T-001: outside first");
+    write(&p.work, "src/a.rs", "pub fn a() {}\n");
+    commit(&p.work, &["src/a.rs"], "T-001: inside second");
+    let first = git(&p.work, &["rev-parse", "--short", "HEAD~1"]);
+    let second = git(&p.work, &["rev-parse", "--short", "HEAD"]);
+    let both = format!("{first}, {second}");
+    let before = fs::read(&p.todo).expect("read TODO.md");
+
+    let out = apply(&p, &[done_op(Some(both.as_str())).as_str()], &[]);
+    assert_eq!(out.status.code(), Some(1));
+    let json = parse_json(&out.stdout);
+    assert_eq!(json["error"]["code"], "OUT_OF_SCOPE", "{json}");
+    assert_eq!(
+        json["error"]["files_outside"],
+        json!(["notes.txt"]),
+        "{json}"
+    );
+    assert_eq!(fs::read(&p.todo).expect("read TODO.md"), before);
+}

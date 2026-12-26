@@ -25,7 +25,9 @@ use crate::ops::{
     highest_task_number, milestone, parse_doc_for_write, read_optional_archive,
     resolve_task_in_doc, steps_from_text,
 };
-use crate::ops::commit_files::{resolve_commit, scope_of_commit, worktree_differences};
+use crate::ops::commit_files::{
+    Uncommitted, resolve_commits, scope_of_commits, uncommitted_files,
+};
 use crate::ops::identity::done_by;
 use crate::ops::migrate::PendingMigration;
 use crate::ops::scope::CommitScope;
@@ -39,7 +41,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "apply",
     summary: "Apply a batch of operations from JSON lines in one locked step",
     kind: CommandKind::Write,
-    details: "Reads JSON lines from `<file>` or `-` (standard input) and applies all operations inside a single write lock: either all operations succeed with one snapshot, or none apply. A `done` with a `commit` is checked against the task's `files` as `todo done` checks it (R-SCOPE-2).",
+    details: "Reads JSON lines from `<file>` or `-` (standard input) and applies all operations inside a single write lock: either all operations succeed with one snapshot, or none apply. A `done` with a `commit` is checked against the task's `files` as `todo done` checks it (R-SCOPE-2). `commit` may name several commits, separated by commas (R-SCOPE-8).",
     examples: &[
         "todo apply ops.jsonl --agent agent-1",
         "Get-Content ops.jsonl | todo apply - --agent agent-1",
@@ -212,34 +214,45 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     let label = file_label(&found.path);
     let archive_path = cfg.archive_path(&found.path);
 
-    // The commit of each `done` operation, resolved as `done` resolves its `--commit` (R-WRITE-4),
-    // before the lock is taken. An empty commit is no commit.
+    // The commits of each `done` operation, resolved as `done` resolves its `--commit` (R-WRITE-4),
+    // before the lock is taken. The `commit` text is split at commas (R-SCOPE-8); an empty text is
+    // no commit, and an empty part between commas is refused by `resolve_commit`.
     let resolve_dir = ctx
         .file
         .as_deref()
         .and_then(Path::parent)
         .filter(|p| !p.as_os_str().is_empty());
-    let done_commits: Vec<Option<String>> = ops
+    let done_commits: Vec<Vec<String>> = ops
         .iter()
         .map(|op| match op {
             ApplyOp::Done { commit, .. } => {
                 match commit.as_deref().map(str::trim).filter(|c| !c.is_empty()) {
-                    Some(c) => resolve_commit(c, resolve_dir).map(Some),
-                    None => Ok(None),
+                    Some(text) => {
+                        let raws: Vec<String> =
+                            text.split(',').map(|part| part.trim().to_string()).collect();
+                        resolve_commits(&raws, resolve_dir)
+                    }
+                    None => Ok(Vec::new()),
                 }
             }
-            _ => Ok(None),
+            _ => Ok(Vec::new()),
         })
         .collect::<Result<_>>()?;
+    // The `commit` text each `done` operation writes: its commits joined with `, ` (R-SCOPE-8), or none.
+    let done_commit_texts: Vec<Option<String>> = done_commits
+        .iter()
+        .map(|commits| (!commits.is_empty()).then(|| commits.join(", ")))
+        .collect();
 
-    // Who did the work, per `done` operation (R-WRITE-16); asked of git before the lock is taken.
+    // Who did the work, per `done` operation (R-WRITE-16), by its first commit; asked of git before
+    // the lock is taken.
     let git_dir = found.path.parent().filter(|p| !p.as_os_str().is_empty());
     let mut configured: Option<Option<String>> = None;
     let done_bys: Vec<Option<String>> = ops
         .iter()
         .zip(&done_commits)
-        .map(|(op, commit)| match op {
-            ApplyOp::Done { .. } => match commit {
+        .map(|(op, commits)| match op {
+            ApplyOp::Done { .. } => match commits.first() {
                 Some(c) => done_by(git_dir, Some(c.as_str())),
                 None => configured
                     .get_or_insert_with(|| done_by(git_dir, None))
@@ -248,39 +261,29 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             _ => None,
         })
         .collect();
-    // Which files each `done` commit changed (R-SCOPE-2), asked of git before the lock, as `done`
-    // asks it. The scope is checked first: a refusal here runs no verify command.
+    // Which files the commits of each `done` operation changed (R-SCOPE-2, R-SCOPE-8), asked of git
+    // before the lock, as `done` asks it. The scope is checked first: a refusal here runs no verify
+    // command.
     let done_scopes: Vec<CommitScope> = ops
         .iter()
         .zip(&done_commits)
-        .map(|(op, commit)| match op {
-            ApplyOp::Done { .. } => {
-                scope_of_commit(&found.path, &cfg.archive_file, commit.as_deref())
-            }
+        .map(|(op, commits)| match op {
+            ApplyOp::Done { .. } => scope_of_commits(&found.path, &cfg, commits),
             _ => Ok(CommitScope::NoGit),
         })
         .collect::<Result<_>>()?;
-    // Which files of the task's folder differ from the commit of each `done` operation (R-SCOPE-3),
+    // Which files of the task's folder differ from the commits of each `done` operation (R-SCOPE-3),
     // asked of git before the lock, in the folder where the `verify` command runs, as `done` asks it.
     // A `done` without a commit, or without git, has none to compare with.
     let cwd = std::env::current_dir().unwrap_or_default();
     let check_folder = verify_folder(&found, &cwd);
-    let todo_name = found
-        .path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let done_uncommitted: Vec<Vec<String>> = ops
+    let done_uncommitted: Vec<Vec<Uncommitted>> = ops
         .iter()
         .zip(&done_commits)
         .zip(&done_scopes)
-        .map(|((op, commit), scope)| match (op, commit) {
-            (ApplyOp::Done { .. }, Some(commit)) if !matches!(scope, CommitScope::NoGit) => {
-                worktree_differences(
-                    &check_folder,
-                    commit,
-                    &[todo_name.as_str(), cfg.archive_file.as_str()],
-                )
+        .map(|((op, commits), scope)| match op {
+            ApplyOp::Done { .. } => {
+                uncommitted_files(&found.path, &check_folder, &cfg, scope, commits)
             }
             _ => Ok(Vec::new()),
         })
@@ -295,7 +298,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         force: ctx.force,
         session: ctx.session.as_deref(),
         done_bys: &done_bys,
-        done_commits: &done_commits,
+        done_commit_texts: &done_commit_texts,
         done_scopes: &done_scopes,
         done_uncommitted: &done_uncommitted,
         now: current_time(),
@@ -522,7 +525,7 @@ fn apply_one_op(
     done_commit: Option<&str>,
     done_by: Option<&str>,
     done_scope: &CommitScope,
-    done_uncommitted: &[String],
+    done_uncommitted: &[Uncommitted],
     now: chrono::DateTime<chrono::FixedOffset>,
     highest_id: &mut u64,
     refs: &mut BTreeMap<String, String>,
@@ -816,7 +819,7 @@ fn apply_task_op(
     done_commit: Option<&str>,
     done_by: Option<&str>,
     done_scope: &CommitScope,
-    done_uncommitted: &[String],
+    done_uncommitted: &[Uncommitted],
     passed: Option<&str>,
 ) -> Result<(&'static str, String, Vec<LineEdit>, TaskChangeIntent)> {
     let mut dep_owned = String::new();
@@ -979,13 +982,14 @@ struct BatchEnv<'a> {
     session: Option<&'a str>,
     /// The person behind each operation (`R-WRITE-16`), by operation index.
     done_bys: &'a [Option<String>],
-    /// The commit of each `done` operation, resolved as `done` resolves it (`R-WRITE-4`).
-    done_commits: &'a [Option<String>],
-    /// What git says about the commit of each `done` operation (`R-SCOPE-2`).
+    /// The `commit` text of each `done` operation: its commits, resolved as `done` resolves them
+    /// (`R-WRITE-4`), joined with `, ` (`R-SCOPE-8`).
+    done_commit_texts: &'a [Option<String>],
+    /// What git says about the commits of each `done` operation (`R-SCOPE-2`).
     done_scopes: &'a [CommitScope],
-    /// The files of the task's folder that differ from the commit of each `done` operation, which
-    /// the commit does not hold (`R-SCOPE-3`); empty for other operations.
-    done_uncommitted: &'a [Vec<String>],
+    /// The files of the task's folder that differ from the commits of each `done` operation, which
+    /// the commits do not hold (`R-SCOPE-3`); empty for other operations.
+    done_uncommitted: &'a [Vec<Uncommitted>],
     now: chrono::DateTime<chrono::FixedOffset>,
 }
 
@@ -1036,7 +1040,7 @@ fn run_batch(
             env.agent,
             env.force,
             env.session,
-            env.done_commits[idx].as_deref(),
+            env.done_commit_texts[idx].as_deref(),
             env.done_bys[idx].as_deref(),
             &env.done_scopes[idx],
             &env.done_uncommitted[idx],
