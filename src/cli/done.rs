@@ -14,7 +14,8 @@ use crate::doc::EntryKind;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{FoundTodo, verify_folder};
 use crate::ops::commit_files::{
-    OtherCommit, other_tasks_head, resolve_commits, scope_of_commits, uncommitted_files,
+    OtherCommit, Uncommitted, other_tasks_head, resolve_commits, scope_of_commits,
+    uncommitted_files,
 };
 use crate::ops::identity::done_by;
 use crate::ops::scope::{CommitScope, check_done_commit, check_done_committed};
@@ -32,7 +33,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "done",
     summary: "Mark a task done",
     kind: CommandKind::Write,
-    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). `--commit` may be given several times, or with several names separated by commas: the files of all the commits are checked together, and the `commit` field records them all (R-SCOPE-8). When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
+    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). `--commit` may be given several times, or with several names separated by commas: the files of all the commits are checked together, and the `commit` field records them all (R-SCOPE-8). When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder. Several tasks that share the commit are finished together, `todo done T-012 T-013 --commit HEAD`: the files of the commit are compared with the files of all of them, all are finished or none, and each note names the others (R-SCOPE-9).",
     examples: &[
         "todo done T-012 --agent agent-1",
         "todo done T-012 --agent agent-1 --note \"all checks pass\" --commit HEAD",
@@ -40,15 +41,16 @@ pub const META: CommandMeta = CommandMeta {
         "todo done T-012 --agent coordinator --force --note \"verified\"",
         "todo done T-012 --agent coordinator --force --no-verify --note \"checked by hand\"",
         "todo done T-012 --agent agent-1 --commit HEAD --defer-verify",
+        "todo done T-012 T-013 --commit HEAD --agent agent-1",
     ],
 };
 
 /// Arguments for `todo done`.
 #[derive(Debug, ClapArgs)]
 pub struct Args {
-    /// Task ID (e.g. `T-012`, `t12`, or `12`).
-    #[arg(value_name = "TASK")]
-    pub task: String,
+    /// Task ID (e.g. `T-012`, `t12`, or `12`); several tasks that share the commit are finished together (R-SCOPE-9).
+    #[arg(value_name = "TASK", required = true)]
+    pub tasks: Vec<String>,
 
     /// Optional note describing what was completed.
     #[arg(long, value_name = "TEXT")]
@@ -90,7 +92,7 @@ fn defer_verify_from_env() -> bool {
 }
 
 /// What `done` does about the task's check, decided from the file before the lock is taken.
-enum PlannedCheck {
+pub(crate) enum PlannedCheck {
     /// Nothing runs; the done change records this check (`NotChecked` or `Skipped`), and the
     /// output says what happened to it (R-VERIFY-3).
     Recorded(DoneCheck<'static>, CheckState),
@@ -98,7 +100,7 @@ enum PlannedCheck {
     Run { id: String, command: String },
 }
 
-/// Runs `todo done <task>`.
+/// Runs `todo done <task>`; with several tasks it is `done_shared::run` (R-SCOPE-9).
 pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     if args.no_verify && !ctx.force {
         return Err(TodoError::new(
@@ -106,6 +108,12 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             "--no-verify skips the task's verify command, so it needs --force",
         ));
     }
+    if args.tasks.len() > 1 {
+        return crate::cli::done_shared::run(&args, ctx, out);
+    }
+    let Some(task_input) = args.tasks.first().map(String::as_str) else {
+        return Err(TodoError::new(ErrorCode::Usage, "todo done needs a task ID"));
+    };
 
     // Resolve/verify `--commit` before taking the write lock (R-WRITE-4, NFR-5).
     let git_dir = ctx
@@ -117,7 +125,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     // A task that already has commits (it was given back after a failed check, then reopened)
     // keeps them: without `--commit` they are used again, and they are not checked against the
     // task's files a second time, because that was decided when they were recorded (R-WRITE-21).
-    let recorded = recorded_commits(&found, &cfg, &args.task)?;
+    let recorded = recorded_commits(&found, &cfg, task_input)?;
     let commits = if args.commit.is_empty() {
         resolve_commits(&recorded, git_dir)?
     } else {
@@ -129,7 +137,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         .iter()
         .any(|raw| raw.trim().eq_ignore_ascii_case("HEAD"));
     if head_given && !ctx.force {
-        refuse_other_tasks_head(&found, &cfg, &args.task, git_dir)?;
+        refuse_other_tasks_head(&found, &cfg, task_input, git_dir)?;
     }
     let reuses_recorded = reuses_recorded_commits(&commits, &recorded);
 
@@ -160,13 +168,14 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         &found,
         &cfg,
         &args,
+        task_input,
         &scope,
         &before,
     )? {
         PlannedCheck::Recorded(check, state) => (check, state, before),
         PlannedCheck::Run { id, command: text } => {
             command = text;
-            run_check_before_done(ctx, out, &found, &cfg, &args.task, &id, &command)?;
+            run_check_before_done(ctx, out, &found, &cfg, task_input, &id, &command)?;
             // The command may have changed files, so git is asked once more (R-SCOPE-3).
             let after = uncommitted_files(&found.path, &folder, &cfg, &scope, &commits)?;
             (
@@ -186,7 +195,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         check,
         from_blocked: args.from_blocked,
     };
-    let res = edit_one_task(ctx, out, META.name, &args.task, &op, &cfg, Some(found))?;
+    let res = edit_one_task(ctx, out, META.name, task_input, &op, &cfg, Some(found))?;
     report_task_ready_checked(out, META.name, &res, true, Some(state));
     Ok(())
 }
@@ -203,7 +212,7 @@ fn recorded_commits(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Res
 
 /// Whether `commits` are the commits the task already has (R-WRITE-21): as many, and each names
 /// the same commit as one of `recorded`, one hash starting with the other.
-fn reuses_recorded_commits(commits: &[String], recorded: &[String]) -> bool {
+pub(crate) fn reuses_recorded_commits(commits: &[String], recorded: &[String]) -> bool {
     !commits.is_empty()
         && commits.len() == recorded.len()
         && commits.iter().all(|new| {
@@ -216,7 +225,7 @@ fn reuses_recorded_commits(commits: &[String], recorded: &[String]) -> bool {
 /// Refuses `--commit HEAD` when HEAD is the commit of other tasks and one of the newest 50 commits is
 /// the task's own (R-SCOPE-7), before any command runs; the message names both commits. A task that is
 /// not found, or an entry that is not a task, is left to the change itself.
-fn refuse_other_tasks_head(
+pub(crate) fn refuse_other_tasks_head(
     found: &FoundTodo,
     cfg: &OpsConfig,
     task_input: &str,
@@ -255,19 +264,20 @@ fn refuse_other_tasks_head(
 ///
 /// A change the rules refuse (R-WRITE-9) is refused here, before any command runs, and a file that
 /// the write would refuse is refused the same way.
-fn plan_check(
+pub(crate) fn plan_check(
     ctx: &Context,
     found: &FoundTodo,
     cfg: &OpsConfig,
     args: &Args,
+    task_input: &str,
     scope: &CommitScope,
-    uncommitted: &[String],
+    uncommitted: &[Uncommitted],
 ) -> Result<PlannedCheck> {
     let (no_verify, defer_verify) = (args.no_verify, args.defer_verify || defer_verify_from_env());
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
     let label = file_label(&found.path);
     let doc = parse_doc_for_write(&bytes, &label, cfg)?;
-    let task = resolve_task_in_doc(&doc, &args.task)?;
+    let task = resolve_task_in_doc(&doc, task_input)?;
     let id = cfg.id_config.format_id(task.id);
     if args.from_blocked {
         validate_done_from_blocked(task, ctx.require_agent()?, ctx.force, &id)?;

@@ -570,10 +570,21 @@ pub(crate) fn report_task_ready_checked(
     if show_accept && let Some(ref accept) = res.task.accept {
         out.write_line(&format!("accept: {accept}"));
     }
-    for ready in &res.newly_ready {
+    write_ready_lines(out, &res.newly_ready, &res.ready_to_close);
+}
+
+/// Writes the tasks that became ready (`now ready:`) and the milestones that can be closed now
+/// (`ready to close:`), in the words of `done` (`R-DEP-4`, `R-MILE-6`). Writes nothing when both are
+/// empty.
+pub(crate) fn write_ready_lines(
+    out: &mut Output,
+    newly_ready: &[NewlyReadyTask],
+    ready_to_close: &[ReadyToClose],
+) {
+    for ready in newly_ready {
         out.write_line(&format!("now ready: {} {}", ready.id, ready.title));
     }
-    for milestone in &res.ready_to_close {
+    for milestone in ready_to_close {
         out.write_line(&format!(
             "ready to close: {} {} (every entry below it is finished; close it with: todo done {})",
             milestone.id, milestone.title, milestone.id
@@ -585,6 +596,8 @@ pub(crate) fn report_task_ready_checked(
 pub mod test_append;
 
 pub mod session_end;
+
+pub(crate) mod done_shared;
 
 macro_rules! register_commands {
     ($($variant:ident => $module:ident),* $(,)?) => {
