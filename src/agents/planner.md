@@ -34,7 +34,10 @@ Levels
   `todo waves`.
 - Files that many tasks change by one line, such as a registration file or a message catalog, go in
   `shared_files` in `todo.toml`; they then keep no task waiting. A worker may widen its own `files`
-  with `todo set <id> --add-files`.
+  with `todo set <id> --add-files`. Files that every commit may change, such as a decision log, go in
+  `always_in_scope` (default `DOSSIER/`).
+- Small tasks finished in one commit are closed together: `todo done <id> <id> --commit HEAD`; never
+  widen `files` for that.
 
 Waves and chains
 - Read `todo waves` before you release workers. Break a long chain by splitting a task, or by removing
