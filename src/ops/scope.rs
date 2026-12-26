@@ -735,6 +735,69 @@ pub fn check_done_commit(
     }
 }
 
+/// Checks a `done` that finishes several tasks with one commit (`R-SCOPE-9`), and returns the scope
+/// to check each of them with afterwards, in [`check_done_commit`]. `tasks` pairs each task with its
+/// ID, which is the text of the pair. The files of the commits are compared with the `files` of all
+/// the tasks together: a file that one of them covers is left out, and each task keeps its own
+/// `files`.
+///
+/// `NoGit` means that nothing is left to check: `scope` names no commit, a task has no `files` line,
+/// no task declares files (`declared_files`), or every changed file lies inside them. Without
+/// `force` a file outside all the tasks refuses the command (`OUT_OF_SCOPE`), naming the first ID.
+/// With `force` the result is `Changed` with the same commits and only those files, so that
+/// `check_done_commit` writes the usual note on each task.
+pub fn check_shared_commit(
+    tasks: &[(&Task, String)],
+    scope: &CommitScope,
+    force: bool,
+) -> Result<CommitScope> {
+    let CommitScope::Changed {
+        commits,
+        files: changed,
+    } = scope
+    else {
+        return Ok(CommitScope::NoGit);
+    };
+    // A task without a `files` line is not checked, so the comparison is left out (R-SCOPE-2).
+    if tasks.iter().any(|(task, _)| task.files.is_none()) {
+        return Ok(CommitScope::NoGit);
+    }
+    let declared: Vec<&str> = tasks
+        .iter()
+        .filter_map(|(task, _)| declared_files(task.files.as_deref()))
+        .collect();
+    if declared.is_empty() {
+        return Ok(CommitScope::NoGit);
+    }
+    let entries: Vec<ScopeEntry> = declared.iter().copied().flat_map(parse_files).collect();
+    let outside: Vec<&str> = changed
+        .iter()
+        .map(String::as_str)
+        .filter(|path| !path_in_scope(&entries, path))
+        .collect();
+    if outside.is_empty() {
+        return Ok(CommitScope::NoGit);
+    }
+    if force {
+        return Ok(CommitScope::Changed {
+            commits: commits.clone(),
+            files: outside.iter().map(|&path| path.to_string()).collect(),
+        });
+    }
+    let ids: Vec<&str> = tasks.iter().map(|(_, id)| id.as_str()).collect();
+    let first = ids.first().copied().unwrap_or_default();
+    let list = files_text(&outside, commits);
+    Err(TodoError::new(
+        ErrorCode::OutOfScope,
+        format!(
+            "{} changed files outside the files of these tasks: {list}; add them with todo set {first} --add-files <files> --note <why>, or pass --force to finish them anyway",
+            ids.join(", ")
+        ),
+    )
+    .with_task(first)
+    .with_detail("files_outside", json!(outside)))
+}
+
 /// Checks that the commit `done --commit` names holds the task's files as they are on disk
 /// (`R-SCOPE-3`). `differences` are the files that the commit does not hold, in the folder where
 /// the `verify` command runs, relative to the folder of `TODO.md` with `/` separators. The caller
@@ -1005,5 +1068,117 @@ mod tests {
         let text = files_text(&files, &[]);
         assert_eq!(text, "6 files (src/ 6)");
         assert!(!text.contains(" in "), "{text}");
+    }
+
+    /// An invented document with two tasks, T-001 and T-002, each with the `files` value given, or no
+    /// `files` line when it is `None`.
+    fn two_tasks(first: Option<&str>, second: Option<&str>) -> Document {
+        let files_line = |files: Option<&str>| {
+            files
+                .map(|value| format!("- files: {value}\n"))
+                .unwrap_or_default()
+        };
+        let text = format!(
+            "<!-- TEST FIXTURE: invented data, not a real task list -->\n\
+### T-001 · Title\n\
+- status: open\n\
+- priority: P1 · difficulty: 2\n\
+{}\
+### T-002 · Title\n\
+- status: open\n\
+- priority: P1 · difficulty: 2\n\
+{}",
+            files_line(first),
+            files_line(second)
+        );
+        Document::parse_bytes_with_config(text.as_bytes(), crate::doc::IdConfig::default()).unwrap()
+    }
+
+    /// The two tasks of [`two_tasks`], each paired with its ID.
+    fn pairs(doc: &Document) -> Vec<(&Task, String)> {
+        vec![
+            (&doc.tasks[0], "T-001".to_string()),
+            (&doc.tasks[1], "T-002".to_string()),
+        ]
+    }
+
+    /// A commit `abc1234` that changed the given files.
+    fn commit_of(paths: &[&str]) -> CommitScope {
+        CommitScope::Changed {
+            commits: vec!["abc1234".to_string()],
+            files: differences(paths),
+        }
+    }
+
+    #[test]
+    fn tasks_sharing_a_commit_with_their_own_files_give_no_git() {
+        let doc = two_tasks(Some("src/a.rs"), Some("src/b.rs"));
+        let scope = check_shared_commit(&pairs(&doc), &commit_of(&["src/a.rs", "src/b.rs"]), false)
+            .unwrap();
+        assert_eq!(scope, CommitScope::NoGit);
+    }
+
+    #[test]
+    fn a_third_file_outside_all_the_tasks_is_refused_and_named() {
+        let doc = two_tasks(Some("src/a.rs"), Some("src/b.rs"));
+        let err = check_shared_commit(
+            &pairs(&doc),
+            &commit_of(&["src/a.rs", "src/b.rs", "src/c.rs"]),
+            false,
+        )
+        .unwrap_err();
+        assert_eq!(err.code, ErrorCode::OutOfScope);
+        assert!(
+            err.message.starts_with(
+                "T-001, T-002 changed files outside the files of these tasks: src/c.rs;"
+            ),
+            "{}",
+            err.message
+        );
+        assert!(!err.message.contains("src/a.rs"), "{}", err.message);
+        assert_eq!(err.details.task.as_deref(), Some("T-001"));
+        assert_eq!(
+            err.details.extra.get("files_outside"),
+            Some(&json!(["src/c.rs"]))
+        );
+    }
+
+    #[test]
+    fn with_force_the_result_holds_only_the_file_outside_all_the_tasks() {
+        let doc = two_tasks(Some("src/a.rs"), Some("src/b.rs"));
+        let scope = check_shared_commit(
+            &pairs(&doc),
+            &commit_of(&["src/a.rs", "src/b.rs", "src/c.rs"]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(
+            scope,
+            CommitScope::Changed {
+                commits: vec!["abc1234".to_string()],
+                files: differences(&["src/c.rs"]),
+            }
+        );
+    }
+
+    #[test]
+    fn a_task_without_a_files_line_leaves_the_comparison_out() {
+        let doc = two_tasks(Some("src/a.rs"), None);
+        let scope = check_shared_commit(&pairs(&doc), &commit_of(&["src/a.rs", "src/c.rs"]), false)
+            .unwrap();
+        assert_eq!(scope, CommitScope::NoGit);
+    }
+
+    #[test]
+    fn a_task_with_files_none_still_refuses_a_file_of_the_other_task() {
+        let doc = two_tasks(Some("src/a.rs"), Some("none"));
+        let err = check_shared_commit(&pairs(&doc), &commit_of(&["src/a.rs", "src/b.rs"]), false)
+            .unwrap_err();
+        assert_eq!(err.code, ErrorCode::OutOfScope);
+        assert!(err.message.contains("src/b.rs"), "{}", err.message);
+        assert_eq!(
+            err.details.extra.get("files_outside"),
+            Some(&json!(["src/b.rs"]))
+        );
     }
 }
