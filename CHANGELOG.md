@@ -4,6 +4,16 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+GitHub issue 24. The file format stays version 3.
+
+### Fixed
+
+- An entry added without a priority but with an area (a milestone, an idea, a question of `ask`) has its
+  type and area on lines of their own. They were written as `- type: milestone · area: ui`, which is read as
+  one type, so the milestone could not hold tasks (`R-WRITE-1`, `R-WRITE-11`).
+- `check` reports such a line in an existing list and prints the `todo set` command that repairs it
+  (`R-CHECK-1`).
+
 ## [1.12.0] - 2026-12-26
 
 GitHub issues 18 to 23. The file format stays version 3.

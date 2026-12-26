@@ -623,7 +623,9 @@ or with `--json` the task as it is after the change.
   difficulty outside `difficulties` is not reported on a done or dropped entry, which keeps the
   value it was finished with (format.md §18); `check` also reports a `final` that R-LEVEL-3 doesn't
   allow, and a `files` or `read` entry that is absolute or leaves the folder of `TODO.md`
-  (R-SCOPE-1). These are reported as warnings that don't change the exit code: an unfinished task at
+  (R-SCOPE-1). From v1.12.1 it also reports a `type` or `difficulty` line that holds further fields
+  (`- type: milestone · area: ui`, format.md §8), with the `todo set` command that writes them apart
+  (GitHub issue 24). These are reported as warnings that don't change the exit code: an unfinished task at
   or below the target level that lacks detail, with what is missing (R-DETAIL-2), and a done task with a
   `verify` command and no `verified` line (R-VERIFY-2). From v1.0 it also warns, without changing
   the exit code, about a task or milestone that is not done or dropped and has no `summary`

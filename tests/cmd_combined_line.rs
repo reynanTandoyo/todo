@@ -780,3 +780,47 @@ fn a_question_asked_with_an_area_and_no_priority_stays_a_question() {
         &["--agent", "t-agent", "answer", "T-001", "Yes."],
     );
 }
+
+#[test]
+fn check_reports_fields_joined_without_a_priority_and_its_command_repairs_them() {
+    let tmp = TempDir::new().unwrap();
+    let body = "### T-001 · Renderer\n- status: open\n- owner: —\n- type: milestone · area: web api\n\
+                ### T-002 · Lighting\n- status: open\n- owner: —\n- difficulty: 2 · type: bug · area: ui\n\
+                ### T-003 · A type with a dot\n- status: open\n- owner: —\n- type: dev · ops\n";
+    let (home, work, file) = setup_proj(&tmp, &doc(body));
+
+    let out = run_todo(&home, &work, &["check"], &[]).unwrap();
+    let text = format!("{}{}", stdout_text(&out), stderr_text(&out));
+    assert_eq!(out.status.code(), Some(1), "{text}");
+    assert!(
+        text.contains(
+            "TODO.md:9: the type line of T-001 holds several fields and is read as one value; \
+             write them apart with todo set T-001 --type milestone --area \"web api\""
+        ),
+        "{text}"
+    );
+    assert!(
+        text.contains("todo set T-002 --difficulty 2 --type bug --area ui"),
+        "{text}"
+    );
+    assert!(!text.contains("the type line of T-003"), "{text}");
+
+    // The commands that the messages name.
+    let first = ["--type", "milestone", "--area", "web api"];
+    let second = ["--difficulty", "2", "--type", "bug", "--area", "ui"];
+    for (id, options) in [("T-001", &first[..]), ("T-002", &second[..])] {
+        let mut args = vec!["--agent", "t-agent", "set", id];
+        args.extend_from_slice(options);
+        ok(&home, &work, &args);
+    }
+    let text = read_text(&file);
+    assert!(
+        text.contains("- type: milestone\n- area: web api\n"),
+        "{text}"
+    );
+    assert!(
+        text.contains("- difficulty: 2\n- type: bug\n- area: ui\n"),
+        "{text}"
+    );
+    assert!(!check_text(&home, &work).contains("holds several fields"));
+}

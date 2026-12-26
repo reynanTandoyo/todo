@@ -153,6 +153,9 @@ pub enum ProblemKind {
     /// A value written on the `- steps:` line, or a `steps` part of the priority line, is read as
     /// a step before the list; each step belongs on its own line (`docs/format.md` §8).
     StepsValueOnFieldLine { id: TaskId },
+    /// A `type` or `difficulty` line holds further fields, which only the priority line can: the whole
+    /// text is read as one value (`docs/format.md` §8; GitHub issue 24).
+    FieldsOnOneLine { id: TaskId, field: String },
     /// The tool stamp names a todo version newer than the running one (R-VER-1, R-OUT-11).
     NewerToolVersion { stamp: ToolVersion },
     /// The tool stamp value is not `MAJOR.MINOR.PATCH` (`docs/format.md` §4).
@@ -1597,6 +1600,9 @@ fn parse_task_block(
                     task.priority_detail = Some(detail);
                 }
                 "difficulty" => {
+                    problems.extend(joined_fields_problem(
+                        id_config, task.id, line_no, key_str, value_str,
+                    ));
                     task.difficulty = if owned_val.is_empty() {
                         None
                     } else {
@@ -1605,6 +1611,9 @@ fn parse_task_block(
                     task.difficulty_loc = Some(FieldLocation::OwnLine(idx));
                 }
                 "type" => {
+                    problems.extend(joined_fields_problem(
+                        id_config, task.id, line_no, key_str, value_str,
+                    ));
                     task.task_type = if owned_val.is_empty() {
                         None
                     } else {
@@ -1804,6 +1813,55 @@ fn steps_value_problem(id_config: &IdConfig, id: TaskId, line_no: usize) -> Prob
             id_config.format_id(id)
         ),
     }
+}
+
+/// The problem reported when the own line of `type` or `difficulty` holds further fields, such as
+/// `- type: milestone · area: ui`, which todo 1.12.0 and older wrote for an entry without a priority
+/// (GitHub issue 24). The message names the command that writes the fields apart. `None` when the
+/// value is one value: a part that is not one of these fields may belong to it.
+fn joined_fields_problem(
+    id_config: &IdConfig,
+    id: TaskId,
+    line_no: usize,
+    key: &str,
+    value: &str,
+) -> Option<Problem> {
+    let mut parts = value.split(COMBINED_PART_SEPARATOR);
+    let mut options = vec![(key, parts.next()?.trim())];
+    for part in parts {
+        let (part_key, part_value) = part.split_once(':')?;
+        let part_key = part_key.trim();
+        if !matches!(part_key, "difficulty" | "type" | "area") {
+            return None;
+        }
+        options.push((part_key, part_value.trim()));
+    }
+    if options.len() < 2 {
+        return None;
+    }
+    let id_text = id_config.format_id(id);
+    let options: Vec<String> = options
+        .iter()
+        .map(|(key, value)| {
+            if value.contains(char::is_whitespace) {
+                format!("--{key} \"{value}\"")
+            } else {
+                format!("--{key} {value}")
+            }
+        })
+        .collect();
+    Some(Problem {
+        line: line_no,
+        severity: ProblemSeverity::Warning,
+        kind: ProblemKind::FieldsOnOneLine {
+            id,
+            field: key.to_string(),
+        },
+        message: format!(
+            "the {key} line of {id_text} holds several fields and is read as one value; write them apart with todo set {id_text} {}",
+            options.join(" ")
+        ),
+    })
 }
 
 /// Reads one step line (`docs/format.md` §8): 2 to 4 spaces, a number, `.` and a space, then the

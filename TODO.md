@@ -4141,8 +4141,10 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-26, claude-opus): added
 
 ### T-366 · check reports a type or difficulty line that holds further fields, with the command that repairs it
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-26T12:04+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - why: GitHub issue 24: lists written by todo 1.12.0 and older already hold such lines, and nothing points at them
 - summary: The check command finds entries that an older version saved wrongly and prints the command that repairs them.

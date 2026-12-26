@@ -230,6 +230,9 @@ first line of the file.
   A part that is not `key: value` (for example `· see the design notes`) is never dropped: it is kept
   as written, in its place, and `todo check` reports it as a warning. If the priority is removed, such
   parts stay on one line of their own where the priority line was.
+  Only a line that starts with `priority:` is split. `- type: milestone · area: ui`, which todo 1.12.0
+  and older wrote for an entry without a priority, is read as one type; `todo check` reports such a
+  `type` or `difficulty` line with the `todo set` command that writes the fields apart.
 
 ## 9. Notes
 
