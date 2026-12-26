@@ -14,7 +14,7 @@ use crate::doc::EntryKind;
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{FoundTodo, verify_folder};
 use crate::ops::commit_files::{
-    OtherCommit, other_tasks_head, resolve_commit, scope_of_commit, worktree_differences,
+    OtherCommit, other_tasks_head, resolve_commits, scope_of_commits, uncommitted_files,
 };
 use crate::ops::identity::done_by;
 use crate::ops::scope::{CommitScope, check_done_commit, check_done_committed};
@@ -32,10 +32,11 @@ pub const META: CommandMeta = CommandMeta {
     name: "done",
     summary: "Mark a task done",
     kind: CommandKind::Write,
-    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
+    details: "Marks the task `done`, sets the calling agent as `owner`, removes `claimed`, and appends a `done` note. If the task has a `verify` command, todo runs it first, outside the write lock, in the folder of TODO.md (in a linked worktree, the matching folder of that worktree); a pass also writes `verified: <date>`, and a failure refuses with `VERIFY_FAILED` (exit 1), leaves the task claimed and adds the note `verify failed — <last line>`; after `verify_attempts` failures the task is given back as `stuck`. With `verify_when = \"wave\"` the command runs later, with `todo verify --wave`. `--no-verify` skips the command and needs `--force`. `--defer-verify` (or `TODO_DEFER_VERIFY=1`) finishes the task without running the command and without `--force`: the task gets no `verified` line and the note `verify deferred`, and `todo verify --wave` runs the command later. When the task has `files` and git is available, the files that a `--commit` changed must lie inside them (`TODO.md` and the archive file always may), or `done` is refused with `OUT_OF_SCOPE` before any command runs; `--force` finishes it and records the files in a note. The task's files must also be in the commit as they are on disk: a changed or new file inside them that the commit does not hold refuses `done` with `UNCOMMITTED_CHANGES`, before the command runs and again after it passed; `--force` finishes it and records the files in a note. A task at or below the target level (`target_difficulty`, the lowest level by default) with `files` needs `--commit` while git is available. If `--commit` is given, `HEAD` is resolved via `git rev-parse` before the write lock is taken and unknown commits are refused when `git` is available. `--commit HEAD` is refused with `BAD_VALUE` when the subject of HEAD starts with the IDs of other tasks only and a commit of this task is among the newest 50; the message names that commit (R-SCOPE-7). `--commit` may be given several times, or with several names separated by commas: the files of all the commits are checked together, and the `commit` field records them all (R-SCOPE-8). When git can tell who did the work, records it as `by` (the author of `--commit`, otherwise the configured `user.name`, in both cases after `.mailmap`; never an email address); without git or a name, `by` is left out. Prints the task's `accept` line as a reminder.",
     examples: &[
         "todo done T-012 --agent agent-1",
         "todo done T-012 --agent agent-1 --note \"all checks pass\" --commit HEAD",
+        "todo done T-012 --agent agent-1 --commit 1a2b3c4 --commit HEAD",
         "todo done T-012 --agent coordinator --force --note \"verified\"",
         "todo done T-012 --agent coordinator --force --no-verify --note \"checked by hand\"",
         "todo done T-012 --agent agent-1 --commit HEAD --defer-verify",
@@ -53,9 +54,10 @@ pub struct Args {
     #[arg(long, value_name = "TEXT")]
     pub note: Option<String>,
 
-    /// Optional commit hash or `HEAD` to record in the `commit` field.
-    #[arg(long, value_name = "HASH|HEAD")]
-    pub commit: Option<String>,
+    /// The commit that holds the work, a hash or `HEAD`, for the `commit` field; several are given
+    /// with `--commit` again or separated by commas (R-SCOPE-8).
+    #[arg(long, value_name = "HASH|HEAD", value_delimiter = ',')]
+    pub commit: Vec<String>,
 
     /// Skip the task's `verify` command; needs `--force`, and the note says the check was skipped.
     #[arg(long)]
@@ -112,42 +114,44 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         .and_then(Path::parent)
         .filter(|p| !p.as_os_str().is_empty());
     let (found, cfg) = ctx.load_config_with_found()?;
-    // A task that already has a commit (it was given back after a failed check, then reopened)
-    // keeps it: without `--commit` that commit is used again, and it is not checked against the
-    // task's files a second time, because that was decided when it was recorded (R-WRITE-21).
-    let recorded = recorded_commit(&found, &cfg, &args.task)?;
-    let resolved_commit = match (args.commit.as_deref(), recorded.as_deref()) {
-        (Some(raw), _) => Some(resolve_commit(raw, git_dir)?),
-        (None, Some(old)) => Some(resolve_commit(old, git_dir)?),
-        (None, None) => None,
+    // A task that already has commits (it was given back after a failed check, then reopened)
+    // keeps them: without `--commit` they are used again, and they are not checked against the
+    // task's files a second time, because that was decided when they were recorded (R-WRITE-21).
+    let recorded = recorded_commits(&found, &cfg, &args.task)?;
+    let commits = if args.commit.is_empty() {
+        resolve_commits(&recorded, git_dir)?
+    } else {
+        resolve_commits(&args.commit, git_dir)?
     };
     // R-SCOPE-7: in a shared checkout HEAD may be the commit another worker has just made.
     let head_given = args
         .commit
-        .as_deref()
-        .is_some_and(|raw| raw.trim().eq_ignore_ascii_case("HEAD"));
+        .iter()
+        .any(|raw| raw.trim().eq_ignore_ascii_case("HEAD"));
     if head_given && !ctx.force {
         refuse_other_tasks_head(&found, &cfg, &args.task, git_dir)?;
     }
-    let reuses_recorded = match (resolved_commit.as_deref(), recorded.as_deref()) {
-        (Some(new), Some(old)) => new.starts_with(old) || old.starts_with(new),
-        _ => false,
-    };
+    let reuses_recorded = reuses_recorded_commits(&commits, &recorded);
 
     let resolved_note = resolve_opt_text_arg(args.note.as_deref())?;
-    // Who did the work (R-WRITE-16); looked up before the lock, left out when git can't say.
+    // Who did the work (R-WRITE-16), the author of the first commit; looked up before the lock,
+    // left out when git can't say.
     let by = done_by(
         found.path.parent().filter(|p| !p.as_os_str().is_empty()),
-        resolved_commit.as_deref(),
+        commits.first().map(String::as_str),
     );
-    // Which files the commit changed (R-SCOPE-2), also asked of git before the lock.
+    // Which files the commits changed (R-SCOPE-2, R-SCOPE-8), also asked of git before the lock.
     let scope = if reuses_recorded {
         CommitScope::NoGit
     } else {
-        scope_of_commit(&found.path, &cfg.archive_file, resolved_commit.as_deref())?
+        scope_of_commits(&found.path, &cfg, &commits)?
     };
-    // The files the commit does not hold (R-SCOPE-3), also asked of git before the lock.
-    let before = uncommitted_files(&found, &cfg, &scope, resolved_commit.as_deref())?;
+    // The files the commits do not hold (R-SCOPE-3), also asked of git before the lock.
+    let cwd = std::env::current_dir().unwrap_or_default();
+    let folder = verify_folder(&found, &cwd);
+    let before = uncommitted_files(&found.path, &folder, &cfg, &scope, &commits)?;
+    // The `commit` field gets every name, in the order given (R-SCOPE-8).
+    let commit_text = (!commits.is_empty()).then(|| commits.join(", "));
 
     // The check runs outside the lock (R-LOCK-4); its result is written by the change below.
     let command: String;
@@ -164,7 +168,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
             command = text;
             run_check_before_done(ctx, out, &found, &cfg, &args.task, &id, &command)?;
             // The command may have changed files, so git is asked once more (R-SCOPE-3).
-            let after = uncommitted_files(&found, &cfg, &scope, resolved_commit.as_deref())?;
+            let after = uncommitted_files(&found.path, &folder, &cfg, &scope, &commits)?;
             (
                 DoneCheck::Passed { command: &command },
                 CheckState::Passed,
@@ -175,7 +179,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
 
     let op = TaskOp::Done {
         note: resolved_note.as_deref(),
-        commit: resolved_commit.as_deref(),
+        commit: commit_text.as_deref(),
         by: by.as_deref(),
         scope: &scope,
         uncommitted: &uncommitted,
@@ -187,16 +191,26 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
     Ok(())
 }
 
-/// The `commit` the task already has, if it has one (`None` for a task not found by `task_input`
-/// is reported later, by the change itself).
-fn recorded_commit(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Result<Option<String>> {
+/// The `commit` names the task already has, in the order recorded; empty when it has none. A task
+/// that is not found is reported later, by the change itself.
+fn recorded_commits(found: &FoundTodo, cfg: &OpsConfig, task_input: &str) -> Result<Vec<String>> {
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
     let doc = parse_doc_for_write(&bytes, &file_label(&found.path), cfg)?;
     Ok(resolve_task_in_doc(&doc, task_input)
-        .ok()
-        .and_then(|task| task.field_value("commit"))
-        .map(|commit| commit.trim().to_string())
-        .filter(|commit| !commit.is_empty()))
+        .map(|task| task.commit.clone())
+        .unwrap_or_default())
+}
+
+/// Whether `commits` are the commits the task already has (R-WRITE-21): as many, and each names
+/// the same commit as one of `recorded`, one hash starting with the other.
+fn reuses_recorded_commits(commits: &[String], recorded: &[String]) -> bool {
+    !commits.is_empty()
+        && commits.len() == recorded.len()
+        && commits.iter().all(|new| {
+            recorded
+                .iter()
+                .any(|old| new.starts_with(old.as_str()) || old.starts_with(new.as_str()))
+        })
 }
 
 /// Refuses `--commit HEAD` when HEAD is the commit of other tasks and one of the newest 50 commits is
@@ -235,35 +249,6 @@ fn refuse_other_tasks_head(
     .with_task(id)
     .with_detail("head_commit", serde_json::json!(head))
     .with_detail("own_commit", serde_json::json!(own)))
-}
-
-/// The files of the task's folder that the commit `commit` does not hold (R-SCOPE-3), asked of git
-/// in the folder where the `verify` command runs. Without git, or without a commit, there is nothing
-/// to ask, and the list is empty. `TODO.md` and the archive file never count.
-fn uncommitted_files(
-    found: &FoundTodo,
-    cfg: &OpsConfig,
-    scope: &CommitScope,
-    commit: Option<&str>,
-) -> Result<Vec<String>> {
-    if matches!(scope, CommitScope::NoGit) {
-        return Ok(Vec::new());
-    }
-    let Some(commit) = commit else {
-        return Ok(Vec::new());
-    };
-    let cwd = std::env::current_dir().unwrap_or_default();
-    let folder = verify_folder(found, &cwd);
-    let todo_name = found
-        .path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    worktree_differences(
-        &folder,
-        commit,
-        &[todo_name.as_str(), cfg.archive_file.as_str()],
-    )
 }
 
 /// Decides, from a read of `TODO.md` that takes no lock, what `done` does about the task's check.
