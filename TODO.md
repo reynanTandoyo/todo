@@ -4124,10 +4124,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-26, phase-T-364-claude): done — Worker and planner rules now name the multi-commit finish and the shared-commit finish, and the always_in_scope folder.
 
 ### T-365 · add and ask write type and area on their own lines when there is no priority
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-26T12:03+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - why: GitHub issue 24: 'type: milestone · area: ui' is read back as one type, so the milestone cannot hold tasks
 - summary: An entry added with an area but without a priority was saved so that its type could not be read. It is saved correctly now.
@@ -4136,15 +4134,18 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - fix: One function writes these four fields for both: a combined line only when there is a priority, one line per field otherwise (docs/format.md §8)
 - accept: add, apply, add --from and ask with every mix of the four fields read back the given values
 - verify: cargo test --all-features --test cmd_combined_line
+- verified: 2026-12-26
+- commit: 85dc49f
 - issue: 24
 - reqs: R-WRITE-1,R-WRITE-11
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, claude-opus): added
+- note (2026-12-26, claude-opus): forced done with files changed in later commits: tests/cmd_combined_line.rs (8777b10)
+- note (2026-12-26, claude-opus): done — one function writes the four fields for add, apply, idea and ask; the later change of the test file is the test of T-366
 
 ### T-366 · check reports a type or difficulty line that holds further fields, with the command that repairs it
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-26T12:04+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - why: GitHub issue 24: lists written by todo 1.12.0 and older already hold such lines, and nothing points at them
 - summary: The check command finds entries that an older version saved wrongly and prints the command that repairs them.
@@ -4154,9 +4155,14 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - fix: A warning of the parser with the todo set command that writes the fields apart
 - accept: check reports the line as a problem (exit 1, as for a part that is not key: value); running the printed command makes type and area readable and the line goes
 - verify: cargo test --all-features --test cmd_combined_line
+- verified: 2026-12-26
+- commit: 8777b10
 - issue: 24
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, claude-opus): added
+- note (2026-12-26, claude-opus): forced done with files changed in later commits: CHANGELOG.md (1643695)
+- note (2026-12-26, claude-opus): done — check names the joined line and the todo set command that repairs it; the later change of CHANGELOG.md is the 1.12.1 heading
 
 ## Questions
 
