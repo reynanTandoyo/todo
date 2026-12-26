@@ -4164,6 +4164,24 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-26, claude-opus): forced done with files changed in later commits: CHANGELOG.md (1643695)
 - note (2026-12-26, claude-opus): done — check names the joined line and the todo set command that repairs it; the later change of CHANGELOG.md is the 1.12.1 heading
 
+### T-367 · Run the tests of a cycle through phase test-changed
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-27T00:05+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
+- priority: P0 · difficulty: 2 · type: chore · area: process
+- why: phase 1.10.0 refuses phase start unless the tests run through phase test-changed
+- summary: The delivery cycle now picks exactly the tests a change needs instead of running all of them every time.
+- final: configuration work the owner asked for directly
+- files: phase.toml, AGENTS.md, .claude/skills/phase/SKILL.md, .agents/skills/phase/SKILL.md, .claude/settings.json, .agents/hooks.json, src/cli/mod.rs, src/cli/
+- problem: test_cmd chains fmt, both clippy calls and the whole test suite; test_scope is all
+- fix: test_cmd = phase test-changed, the quick checks as test stages, rust_args = --all-features, test_scope back to its default
+- accept: phase test-changed finds all 165 units, --all passes, --audit prints no MISSED, a changed source file selects the right units
+- verify: phase test-changed --dry-run
+- note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): files added: src/cli/mod.rs — phase finds unit-test modules only through plain mod lines; cli::report and cli::help::update were declared by a macro and their 12 tests were left out
+- note (2026-12-27, claude-opus): files added: src/cli/ — cargo fmt skips modules that a macro declares, so 40 command files were never formatted; they are now
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).

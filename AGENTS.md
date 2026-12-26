@@ -31,9 +31,10 @@ While a delivery cycle runs (`phase status` shows a phase other than OFF or DONE
 steps 1, 4 and 5: the orchestrator follows `phase help orchestrator` and starts every worker with
 `phase dispatch <id>`; a worker follows `phase help worker`, commits its task on its branch and
 finishes with `phase land <id>`. In CODE nobody runs `cargo test` or `cargo build` (`phase guard`
-blocks them; `cargo fmt`, `cargo check` and `cargo clippy` are allowed). The checks below then run
-once for the whole cycle in TEST, through `phase run test`, which also runs the tasks' `verify`
-lines.
+blocks them; `cargo fmt`, `cargo check` and `cargo clippy` are allowed). The checks then run for the
+whole cycle in TEST, through `phase run test`: the format check and both clippy calls as test stages,
+then `phase test-changed`, which runs the tests that the changes need, then the tasks' `verify` lines.
+Never write another test selection. `phase test-changed --dry-run` shows what it would run.
 
 ## Checks
 
@@ -83,7 +84,7 @@ these are for the work on this repository.
   `.claude/settings.json` call it (`dossier brief`, `dossier guard`, `dossier after`). Releases:
   <https://github.com/reynanTandoyo/dossier/releases>; copy `dossier.exe` into a folder on `PATH`.
   Check with `dossier --version`.
-- `phase` 1.1.0 or newer: it runs the delivery cycle set in `phase.toml`, and the hooks in
+- `phase` 1.10.0 or newer: it runs the delivery cycle set in `phase.toml`, and the hooks in
   `.claude/settings.json` and `.agents/hooks.json` call it (`phase guard`, `phase status`).
   Releases: <https://github.com/reynanTandoyo/phase/releases>; copy `phase.exe` into a folder on
   `PATH`. Check with `phase --version`.
@@ -119,5 +120,6 @@ phase enforces this repository's delivery cycle: CODE -> TEST -> BUILD -> LIVE_T
 - Orchestrator: run `phase help orchestrator` and follow it.
 - Worker: run `phase help worker` and follow it.
 - While a cycle runs (from `phase start` until `phase finish`), task workers start only through `phase dispatch <task-id>`, which sets the model and effort for the task's level. Never start a task worker any other way.
+- Tests are chosen by `phase test-changed`. Never write your own selection and never set a whole-suite `test_cmd`.
 - With no cycle running (`phase status` shows OFF or DONE), these rules do not apply: work normally, edit, commit and push directly, without dispatching workers.
 <!-- phase:end -->

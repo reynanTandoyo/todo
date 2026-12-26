@@ -12,10 +12,9 @@ presets = ["rust"]
 target_branch = "main"
 
 # Commands for `phase run test` and `phase run build`. Set both before TEST and BUILD.
-# The checks of AGENTS.md, with the Linux clippy that CI also runs. The tests need
-# --all-features (the test-hooks feature), which phase test-changed cannot pass, so the
-# whole suite runs (test_scope = "all" below).
-test_cmd = 'cargo fmt --all -- --check && cargo clippy --all-targets --all-features -- -D warnings && cargo clippy --target x86_64-unknown-linux-gnu --all-targets --all-features -- -D warnings && cargo test --all-features'
+# phase test-changed picks the tests a change needs and runs them. The format check and both
+# clippy calls of AGENTS.md are the [[test_stages]] below, which run first.
+test_cmd = "phase test-changed"
 build_cmd = 'cargo build --release'
 
 
@@ -41,30 +40,31 @@ live_check_cmd = "pwsh -NoProfile -ExecutionPolicy Bypass -File scripts/phase-li
 land_check_cmd = "cargo check --all-targets --all-features"
 # deferred_checks: "cycle" lets phase run test check only the tasks of this cycle; "all" checks every task (DEC-038).
 # deferred_checks = "cycle"
-# test_scope: "changed" makes the guard refuse whole-suite test commands in TEST; "all" does not (DEC-041).
-test_scope = "all"
+# test_scope: "changed" (the default) makes the guard refuse whole-suite test commands in TEST; "all" does not (DEC-041).
+# test_scope = "changed"
 # max_test_minutes: phase run test warns when a run takes longer than this many minutes (DEC-040).
 # max_test_minutes = 30
 
-# Test selection for `phase test-changed` (M23). Uncomment the header and the keys you need.
-# [test_select]
-# ignore = ["docs/**"]  # extra paths that never trigger tests, added to the built-in list
-# global = ["schema/**"]  # paths whose change triggers every test of the project
-# python_runner = "pytest -q"  # Python test command (default: uv run pytest with uv.lock, else python -m pytest)
-# js_runner = "npm test"  # JS/TS test command (default: detected from the project)
-# dart_integration_tests = false  # also select the tests under integration_test/
-# python_roots = ["src"]  # extra Python import roots, as repository-relative folders
-# separate = ["mobile/"]  # folders kept apart: files on one side are not inputs of projects on the other
-# tracer = "auto"  # "auto" traces each run where the system has a tracer (Windows); "off" runs every unit
-# jobs = 1  # units run at the same time, at least 1; default: the number of logical CPUs
+# Test selection for `phase test-changed`. `phase help` and the README of phase list the other keys
+# (ignore, global, separate, tracer, jobs).
+[test_select]
+# The tests need the test-hooks feature.
+rust_args = ["--all-features"]
 
-# Test stages for `phase run test` (DEC-064). The stages run one after another, in the order written,
-# before the deferred task checks and test_cmd, with test_cmd's environment plus PHASE_STAGE=<name>.
-# The first failing stage stops the run, so quick checks fail fast before the long suites in test_cmd.
-# Names use letters, digits, '-' and '_'. Uncomment a block per stage; a change needs the owner's accept.
-# [[test_stages]]
-# name = "quick"
-# cmd = "<quick checks: fmt, lint, typecheck>"
+# Test stages for `phase run test` (DEC-064): the quick checks, in this order, before test_cmd. The
+# first one that fails stops the run. A change needs the owner's accept.
+[[test_stages]]
+name = "fmt"
+cmd = "cargo fmt --all -- --check"
+
+[[test_stages]]
+name = "clippy"
+cmd = "cargo clippy --all-targets --all-features -- -D warnings"
+
+# The Linux clippy that CI also runs.
+[[test_stages]]
+name = "clippy-linux"
+cmd = "cargo clippy --target x86_64-unknown-linux-gnu --all-targets --all-features -- -D warnings"
 
 # Workers per todo difficulty level. The models are built into phase, so a phase update changes
 # them in every repository (DEC-067); `phase status` lists them. Level 5 tasks must be split.

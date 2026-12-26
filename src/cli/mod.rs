@@ -7,7 +7,8 @@
 //! - `pub struct Args` (deriving `clap::Args`)
 //! - `pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()>`
 //!
-//! To register it, add one line `Variant => module,` inside [`register_commands!`] below.
+//! To register it, add `pub mod module;` to the list below and one line `Variant => module,` inside
+//! [`register_commands!`].
 //! Write commands (`CommandKind::Write`) automatically enforce `--agent` / `TODO_AGENT`
 //! (`R-CLAIM-5`) before `run` is called.
 
@@ -599,10 +600,67 @@ pub mod session_end;
 
 pub(crate) mod done_shared;
 
+// The module of every command, one plain line each. `phase test-changed` finds unit tests by reading
+// these lines and cannot see a module that a macro declares, so its tests would never run in a cycle.
+pub mod add;
+pub mod agents;
+pub mod align;
+pub mod answer;
+pub mod apply;
+pub mod archive;
+pub mod ask;
+pub mod block;
+pub mod brief;
+pub mod check;
+pub mod claim;
+pub mod completions;
+pub mod diff;
+pub mod done;
+pub mod drop;
+pub mod edit;
+pub mod guard;
+pub mod help;
+pub mod history;
+pub mod hooks;
+pub mod idea;
+pub mod import;
+pub mod init;
+pub mod list;
+pub mod lock;
+pub mod log;
+pub mod merge_driver;
+pub mod migrate;
+pub mod move_cmd;
+pub mod next;
+pub mod note;
+pub mod overview;
+pub mod plan;
+pub mod project;
+pub mod promote;
+pub mod release;
+pub mod reopen;
+pub mod report;
+pub mod restore;
+pub mod scan;
+pub mod schema;
+pub mod search;
+pub mod set;
+pub mod show;
+pub mod skill;
+pub mod split;
+pub mod status;
+pub mod stuck;
+pub mod summary;
+pub mod tree;
+pub mod unblock;
+pub mod unlock;
+pub mod verify;
+pub mod version;
+pub mod waves;
+pub mod where_cmd;
+
 macro_rules! register_commands {
     ($($variant:ident => $module:ident),* $(,)?) => {
-        $(pub mod $module;)*
-
         /// All registered subcommands.
         pub const COMMANDS: &[CommandMeta] = &[$($module::META),*];
 
@@ -649,7 +707,7 @@ macro_rules! register_commands {
     };
 }
 
-// One-line command registration: add `Variant => module,` here.
+// Command registration: add `Variant => module,` here and `pub mod module;` above.
 register_commands! {
     Add => add,
     Agents => agents,

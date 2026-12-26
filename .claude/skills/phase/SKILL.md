@@ -16,33 +16,50 @@ run, and every refusal lists the fixes in `error.fixes`.
 - Dispatching task workers, or working as a worker inside a cycle.
 - Running the test, build or live-check steps, or moving to the next state.
 - Handling a refusal from `phase`, or a tool call blocked by the phase guard hook.
+- Checking past cycles with `phase history` when the owner asks how long things take or what was done, or before planning a cycle whose tasks failed before.
 
 ## The five states
 
 | State | What happens | Leave with |
 | --- | --- | --- |
 | CODE | Write production code and tests. No test runners or builds. | `phase advance` once dispatched tasks are merged |
-| TEST | `phase run test` (runs tests and `todo verify --wave`). Fix failures and re-run. | `phase advance` when green |
+| TEST | `phase run test` (runs `test_cmd`, then `todo verify --wave` for the task checks `test_cmd` did not cover). Fix failures and re-run. | `phase advance` when green |
 | BUILD | `phase run build`. A build failure returns the cycle to CODE. | Start `phase advance` in the background when it passes (waits for the screen if another project is in LIVE_TEST) |
 | LIVE_TEST | This project holds the screen until DONE, `phase back` or `phase off`. Run `phase run live-check` without editing source and finish without pauses. File each failure with `todo add`, then record it with `dossier found "<what was seen>" --task <new task id> --topic <topic> --evidence "<how it was seen>" --agent <name>`. The DONE gate refuses until every task filed during LIVE_TEST has a linked finding (DEC-027). | `phase advance` to reach DONE |
 | DONE | The cycle is complete. | `phase start` opens the next cycle |
 
+## Plain runs and probes
+
+After fixes outside a cycle (DONE or OFF), use `phase run test`, `phase run build`
+and `phase run live-check` instead of the commands themselves: they are recorded, give
+no stamp and open no gate. When a test run in a cycle reports steps that passed only
+when alone (DEC-075), file a task for each with the `todo add` commands in `next`.
+`phase run probe --reason "<why>" -- <command>` runs one short measurement in CODE or
+TEST with a time limit and no stamp (DEC-076). Use it only for a number that decides
+the design. It refuses test runners and the configured commands; a `cargo build` that
+names an example or a bench is allowed, such as
+`cargo build --release --example probe`.
+
 ## The machine queue
 
-Tests, builds and `LIVE_TEST` phases of all projects on this PC take turns (DEC-069).
-Start compute runs (`phase run`, `phase baseline`, `phase test-changed`) and
-`phase advance` from `BUILD` in the background, because waiting for another project's
-live test can take hours and outlast a tool call. A `Waiting for ...` line is normal:
-never kill or restart a waiting run or `phase advance` (it loses its place), never run
-the test or build command directly to skip the line, and do not start the app or test
-by hand before `LIVE_TEST` has begun. Finish `LIVE_TEST` without pauses; when a question
-to the owner would keep the screen for long, tell the owner that other projects wait.
-`phase queue` shows who has the screen and both lanes; the owner can free the screen
-with `phase queue free-screen`.
+Heavy commands and `LIVE_TEST` phases of all projects on this PC coordinate through
+a machine-wide queue (DEC-074): up to two projects share the compute lane when the PC
+has room, while `LIVE_TEST` stays one project at a time. Start compute runs
+(`phase run`, `phase baseline`, `phase test-changed`) and `phase advance` from `BUILD`
+in the background, because waiting for another project's live test can take hours and
+outlast a tool call. A `Waiting for ...` line is normal: never kill or restart a
+waiting run or `phase advance` (it loses its place), never run the test or build
+command directly to skip the line, and do not start the app or test by hand before
+`LIVE_TEST` has begun. After a failed shared `phase run test` that looks like a
+timeout, repeat it with `phase run test --alone`; do not use `--alone` by default.
+Finish `LIVE_TEST` without pauses; when a question to the owner would keep the screen
+for long, tell the owner that other projects wait. `phase queue` shows who has the
+screen and both lanes; the owner can free the screen with `phase queue free-screen`.
 
 ## Worker commands
 
 - `phase land <id>`: rebases the task branch onto the target, runs `land_check_cmd`, fast-forwards the target and runs `todo done` (DEC-037).
+- `phase land <id> --already-landed <commit>`: records a landing the orchestrator made by hand. When `phase status` says a land waits for a clean main checkout, commit the main checkout.
 - `phase leave <id>`: removes the task worktree and branch after the land, through Orca or git (DEC-037).
 
 The playbooks below are the complete reference: the orchestrator loop first,
@@ -55,9 +72,9 @@ You operate `phase` directly; the owner is only needed for owner-only commands.
 
 ## The Command Loop
 
-1. Check state at any time with `phase status --json` (your single source of truth).
+1. Check state at any time with `phase status --json` (your single source of truth). Without `--json`, DONE and OFF print a short report; `phase status --full` prints all of it. `phase help <command>` explains a command.
 2. Follow the `next` commands in every JSON envelope, and fix every item in `error.fixes` on refusal.
-   - Heavy commands and `LIVE_TEST` phases of all projects on this PC take turns (DEC-069): start `phase run`, `phase baseline`, `phase test-changed`, and `phase advance` from `BUILD` in the background (waiting for another project's live test can take hours and outlast a tool call). A `Waiting for` line is normal; never kill or restart a waiting run or `phase advance` (it loses its place), never run the test or build command directly to skip the line, never set `PHASE_QUEUE_DIR` or `PHASE_QUEUE_TOKEN`.
+   - Heavy commands and `LIVE_TEST` phases of all projects on this PC coordinate through the machine-wide queue (DEC-074): up to two projects share the compute lane when the PC has room, while `LIVE_TEST` stays one project at a time. Start `phase run`, `phase baseline`, `phase test-changed`, and `phase advance` from `BUILD` in the background (waiting for another project's live test can take hours and outlast a tool call). A `Waiting for` line is normal; never kill or restart a waiting run or `phase advance` (it loses its place), never run the test or build command directly to skip the line, never set `PHASE_QUEUE_DIR` or `PHASE_QUEUE_TOKEN`.
 3. Start a cycle with `phase start` (optional `--only <ID>` or `--exclude <ID>`; scope is frozen once started). Scope a cycle with `phase start --only <top milestone>`: a milestone ID covers every task below it at any depth, through nested sub-milestones.
 4. In `CODE`:
    - Dispatch each ready in-scope task with `phase dispatch <id>`. Never dispatch a milestone; `phase dispatch` refuses one.
@@ -65,14 +82,16 @@ You operate `phase` directly; the owner is only needed for owner-only commands.
    - When a sub-milestone's tasks have all landed, close it with `todo done <id> --commit HEAD --defer-verify --agent <agent>` as soon as its tasks land, because another task may depend on it. A milestone does not block `phase advance`.
    - If you close a task by hand in `CODE`, use the deferred form (`todo done <id> --commit HEAD --defer-verify --agent <agent>`); never run `todo verify` in `CODE`. Then run `phase adopt <id> --reason "<why no worker was needed>"`; without it the dispatch-record gate refuses the task, because it has no dispatch record. `phase adopt` works in `CODE` and `TEST` for an in-scope task that `todo` shows as done.
    - A task that regenerates files (bindings, schemas, snapshots) through a command that `blocked_in_code` matches, such as a test target (`cargo test -p x export_bindings`), waits for `TEST` unless that exact command is listed in `allowed_in_code` in `phase.toml`. The owner accepts the entry with `phase config accept`. Only an exact match is allowed; `cd x && <command>` stays blocked.
-   - Workers finish with `phase land` and `phase leave` (DEC-037), so you do not merge their branches. When a worker reports done, run `phase status` and dispatch the tasks that became ready right away, without waiting for the whole wave. When a worker reports a land conflict, have the worker resolve it: tell it to run `git rebase <target>` in its worktree, resolve the conflict, `git add` the files, run `git rebase --continue` (it commits each step) and `phase land <id>` again (merging the target into the branch also works: `phase land` squashes such a branch onto the merge base first, so the resolution is kept). You can also resolve it yourself in the worker's worktree and run `phase land <id>` and `phase leave <id>` from the main checkout. When every in-scope task has landed, commit the `TODO.md` changes the lands left in the main checkout (see Landing and Leaving), then run `phase advance`.
+   - Workers finish with `phase land` and `phase leave` (DEC-037), so you do not merge their branches. When a worker reports done, run `phase status` and dispatch the tasks that became ready right away, without waiting for the whole wave. When a worker reports a land conflict, have the worker resolve it: tell it to run `git rebase <target>` in its worktree, resolve the conflict, `git add` the files, run `git rebase --continue` (it commits each step) and `phase land <id>` again (merging the target into the branch also works: `phase land` squashes such a branch onto the merge base first, so the resolution is kept). You can also resolve it yourself in the worker's worktree and run `phase land <id>` and `phase leave <id>` from the main checkout. If you landed the task by hand (for example with a cherry-pick), run `phase land <id> --already-landed <commit>` (the commit on the target branch that holds every change of the task branch), then `phase leave <id>`. When every in-scope task has landed, commit the `TODO.md` changes the lands left in the main checkout (see Landing and Leaving), then run `phase advance`.
+   - `phase run probe --reason "<what is measured>" -- <command>` runs one short measurement in `CODE` or `TEST` (DEC-076): 10 minutes and 5 per cycle by default, no stamp. Use a probe only for a number that decides the design, never to run tests or to check that code works. It refuses test runners and `test_cmd`, `build_cmd` and `live_check_cmd`; a `cargo build` that names an example or a bench is allowed (`cargo build --release --example probe`).
 5. In `TEST`:
-   - Run `phase run test`. Before `test_cmd`, it retries the tasks a failed check gave back (`todo verify --retry-given-back --only`) and runs the deferred task checks (`todo verify --wave --only`), both limited to the cycle's tasks (the tasks open at `phase start` and those added or dispatched during the cycle, DEC-038, DEC-039). With `deferred_checks = "all"` in `phase.toml` it runs the whole wave instead. The unverified checks of tasks finished before the cycle are information only: `phase status` and `phase start` list them, and they never block TEST. A failed check does not stop the run: `test_cmd` runs anyway, and the one `phase run test` lists the failing task checks and the failing tests together (no stamp, TEST stays open); fix all of them, then run `phase run test` once more. If a task is given back as stuck, fix it, finish it again with `todo verify --retry-given-back --agent <agent>`, and run `phase run test` again. List the given-back tasks with `todo list --given-back`. Fix failures and re-run until green; when green, run `phase advance`.
-   - Set `test_cmd = "phase test-changed"`: it runs exactly the tests whose inputs changed since they last passed. `phase test-changed --dry-run` previews the selection, and `phase test-changed --explain <path>` shows why a test runs (it runs nothing and works in every phase). `--all` is refused for agents in TEST under `test_scope = "changed"`.
-   - `test_cmd` may be `phase test-changed`, and `phase test-changed --audit` checks that selection on a project: it runs every unit traced and reports each failure the selection would have skipped (`MISSED <unit>`).
-   - Without it, run only the tests of the changed files and of the code that uses them, never the whole suite as a routine step. `test_cmd` receives `PHASE_CHANGED_FILES` (the cycle's changed files), `PHASE_CHANGED_SINCE_LAST_RUN` and, after a failed run, `PHASE_RERUN_STEPS`; use them to pick the tests. With the default `test_scope = "changed"` the guard refuses whole-suite test commands in TEST, and `phase start` and `phase status` warn when `test_cmd` itself runs the whole suite.
-   - Quick checks (format, lint, typecheck) belong in two places so they fail early: `land_check_cmd` runs when a worker lands (workers run it first with `phase land <id> --check`), and `[[test_stages]]` in `phase.toml` run at the start of `phase run test`, in order, and stop at the first failing stage before the deferred task checks and `test_cmd`. Both changes need the owner's `phase config accept`.
+   - Run `phase run test`. It runs the test stages, then `test_cmd`, and after it retries the tasks a failed check gave back (`todo verify --retry-given-back --only`) and runs the deferred task checks (`todo verify --wave --only`), both limited to the cycle's tasks (the tasks open at `phase start` and those added or dispatched during the cycle, DEC-038, DEC-039). With `deferred_checks = "all"` in `phase.toml` it runs the whole wave instead. The unverified checks of tasks finished before the cycle are information only: `phase status` and `phase start` list them, and they never block TEST. A failing `test_cmd` does not stop the task checks: the one `phase run test` lists the failing task checks and the failing tests together (no stamp, TEST stays open); fix all of them, then run `phase run test` once more. If a task is given back as stuck, fix it, finish it again with `todo verify --retry-given-back --agent <agent>`, and run `phase run test` again. List the given-back tasks with `todo list --given-back`. Fix failures and re-run until green; when green, run `phase advance`.
+   - `test_cmd` can cover task checks, so tests do not run twice (DEC-071): `PHASE_TASK_CHECKS_PATH` lists the pending checks (one JSON object with `task` and `verify` per line), and `test_cmd` appends to `PHASE_COVERED_CHECKS_PATH` the IDs of the tasks whose tests really ran, one per line, never one whose tests were skipped or not selected. When `test_cmd` passes, phase marks those verified and runs only the rest. A check that times out is tried once more; if it times out again, raise `verify_timeout_seconds` in `todo.toml`.
+   - Tests are chosen by `phase test-changed`. Never write your own selection and never set a whole-suite `test_cmd`. `phase start` and `phase run test` refuse without `phase test-changed` for every supported stack with tests (unless the owner accepted a `[[test_select.exception]]`). `phase test-changed --dry-run` previews the selection (and hints when `flutter_test_config.dart` pulls in every Dart test), `phase test-changed --explain <path>` shows why a test runs with the Dart import path (both run nothing and work in every phase), and `phase test-changed --audit` checks the selection by running every unit traced (`MISSED <unit>`). To run every test in a cycle, print `phase run test --all` for the owner; in DONE and OFF anyone may run it.
+   - Quick checks (format, lint, typecheck) belong in two places so they fail early: `land_check_cmd` runs when a worker lands (workers run it first with `phase land <id> --check`), and `[[test_stages]]` in `phase.toml` run at the start of `phase run test`, in order, and stop at the first failing stage before `test_cmd` and the deferred task checks. Both changes need the owner's `phase config accept`.
    - Read the Runs and Baseline blocks of `phase status`. Runs shows each target's last run with its outcome, duration, steps and slowest step. Baseline shows whether the start-commit failures are accepted and which steps they are. A warning about a repeated or slow rerun never changes the outcome; it is a hint to rerun less.
+   - If a shared `phase run test` fails and the failure looks like a timeout, repeat it with `phase run test --alone`; do not use `--alone` by default.
+   - With `retry_failed_alone = true` in `phase.toml`, the failed steps of `test_cmd` run once more, alone, with `PHASE_RETRY_ALONE=1` (DEC-075). When the run reports `Passed only when alone`, file a task for each of those steps with the `todo add` commands in `next`.
 6. In `BUILD`:
    - Run `phase run build`. A build failure bounces the cycle back to `CODE`. On pass, start `phase advance` in the background: it waits for the screen when another project is in `LIVE_TEST` (which can take hours). Never kill a waiting `phase advance` (it loses its place), and do not start the app or test by hand before `LIVE_TEST` has begun.
 7. In `LIVE_TEST`:
@@ -80,12 +99,13 @@ You operate `phase` directly; the owner is only needed for owner-only commands.
    - If it fails, or you find a bug by hand while checking, file each bug with `todo add`, then record the same bug with `dossier found "<what was seen>" --task <new task id> --topic <topic> --evidence "<how it was seen>" --agent <name>`. The `LIVE_TEST -> DONE` gate refuses until every task filed during `LIVE_TEST` has a linked finding (DEC-027). Then run `phase advance` to reach `DONE`.
    - A task deferred out of the cycle (`phase defer`) is closed after its hand check. `phase status` prints the exact command under each deferred task and in `next`: `todo done <id> --from-blocked --no-verify --force --commit HEAD --note "<what the hand check showed>" --agent <agent>`. It is one step: `--from-blocked` lets `todo done` take a blocked task (the status drops it for a task that is only open), and `--no-verify --force` skips the manual verify that would otherwise stop it. Run it only after you did the hand check, and put the result in `--note`.
 8. In `DONE`:
-   - Run `phase finish` (preview with `phase finish --dry-run`). It removes every linked worktree started by `phase dispatch` whose branch is merged into the target branch and that has no uncommitted changes, deletes that branch, then runs the clean command. Only worktrees recorded by `phase dispatch` are ever removed; unmerged or dirty ones are kept and listed, and worktrees phase did not start are listed and left alone. It never forces a removal; exit `1` means a removal or the clean command failed: fix what it lists and run it again.
+   - Run `phase finish` (preview with `phase finish --dry-run`). It removes every linked worktree started by `phase dispatch` whose branch is merged into the target branch and that has no uncommitted changes, deletes that branch, then runs the clean command only when the build cache is above `max_build_cache_gb` (DEC-077; `phase run clean` cleans whatever the size is). Only worktrees recorded by `phase dispatch` are ever removed; unmerged or dirty ones are kept and listed, and worktrees phase did not start are listed and left alone. It never forces a removal; exit `1` means a removal failed: fix what it lists and run it again. A failed clean command is only a warning.
+   - After fixes outside a cycle (`DONE` or `OFF`), use `phase run test`, `phase run build` and `phase run live-check` instead of the commands themselves. These plain runs are queued and recorded; they give no stamp, open no gate and run no task checks.
    - Start the next cycle with `phase start`.
 
 ## Dispatch and Levels
 
-- Never launch a task worker directly; `phase guard` blocks direct launches that name a task ID, and gates refuse tasks finished without a dispatch record.
+- Never launch a task worker directly; `phase guard` blocks, while a cycle runs, a direct worker start for a task of that cycle (an `Agent`/`Task` call that is a work order for it, or an `orca` worker launch that names it), and gates refuse tasks finished without a dispatch record.
 - Dispatch only what `phase status` offers; use `phase dispatch <id> --again` only after the earlier worker stopped.
 - `phase dispatch <id>` reads the task level from `todo`, picks the least-used allowed runner (alternating ties), and starts the worker under `phase-<id>-<runner>`:
   - Level 1: `claude` (`claude-haiku-5-5`, `xhigh`) or `antigravity` (`gemini-4-neon`, `low`)
@@ -96,9 +116,10 @@ You operate `phase` directly; the owner is only needed for owner-only commands.
   - These models are built into phase (DEC-067). A level set in `phase.toml` overrides them; `phase status` lists the models in force.
 - Use `phase model <id>` to inspect the model/effort for a task, or `--runner claude|antigravity` to pick an allowed runner.
 
-## Landing and Leaving (DEC-037)
+## Landing and Leaving (DEC-037, DEC-070)
 
-- A worker ends its task with `phase land <id>`: it rebases the task branch onto the target, runs `land_check_cmd`, fast-forwards the target in the main checkout, pushes it when it has an upstream, and runs `todo done` for the task. On a rebase conflict it changes nothing and reports the conflict to you with `todo stuck`.
+- A worker ends its task with `phase land <id>`: before joining the land line it rebases onto the target and runs the land check (skipping the built-in Rust check when no changed file can affect it), then waits in order of arrival without a time limit, rebases again under the lock and repeats the check only when the target moved in files the check depends on, fast-forwards and pushes the target, and runs `todo done` for the task. `phase status` shows who lands and who waits (`Land:` line). On a rebase conflict it changes nothing and reports the conflict to you with `todo stuck`.
+- When `phase status` shows `Land: <task> waits for a clean main checkout (<paths>)`, commit those changes in the main checkout at once: the land retries every 5 seconds and refuses after 10 minutes.
 - `phase land` runs `todo done`, which writes `TODO.md` (and sometimes `DOSSIER/`) in the main checkout and leaves it modified there. Workers never commit `TODO.md`, so you do: once the lands are in, stage the changed `TODO.md` and `DOSSIER/` files, commit them as `<milestone id>: TODO.md after lands`, push when the target has an upstream, and only then run `phase advance`.
 - After it reports to you, the worker runs `phase leave <id>` as its last command. With Orca managing the worktree, `phase leave` runs `orca worktree rm --delete-branch`, which also ends the worker's session.
 - Without Orca, `phase leave` runs `git worktree remove` and `git branch -d` from the main checkout. If the folder is still in use (Windows keeps a shell in it), a detached `phase leave <id> --wait` retries every 10 seconds for up to 30 minutes, then journals `leave_failed` and gives up.
@@ -111,6 +132,7 @@ You operate `phase` directly; the owner is only needed for owner-only commands.
 - `phase defer <id> --reason "<why>"` moves an in-scope task out of the cycle only while `todo` shows it as `blocked`.
 - `phase back --reason "<why>"` returns to `CODE` and clears stamps.
 - `phase log [--limit N]` shows the audit journal.
+- Run `phase history` (or `phase history last|<cycle id>|<task or milestone id>`, with `--json` for full detail) when the owner asks how long things take or what was done, and before planning a cycle whose tasks failed before.
 
 ## Custom Gate Commands (DEC-031, DEC-032)
 
@@ -128,6 +150,7 @@ These commands require an interactive owner terminal; print the exact command fo
 - `phase baseline accept` (accept the proposed baseline of failures on the start commit)
 - `phase hooks uninstall` (remove guard hooks)
 - `phase queue free-screen` (free the screen in the machine queue, whatever project has it)
+- `phase run test --all` (in a cycle: run every test unit; in DONE and OFF anyone may run it)
 
 # Phase Worker Playbook
 
@@ -139,7 +162,7 @@ Follow the rules for the active phase and report back to your orchestrator.
 - Your work order gives you a task ID (for example `T-012`) and an exact todo agent name `phase-<id>-<runner>`.
 - Pass `--agent phase-<id>-<runner>` on every `todo` command you run (`todo claim`, `todo brief`, `todo stuck`); `phase land` passes it to `todo done`.
 - Transition gates verify that every finished in-scope task has a dispatch record and was closed under its assigned todo agent name.
-- Change only the files listed in your brief and commit them on your branch. Then run `phase land <id> --note "<result>"`: it rebases onto the target branch, runs the land check, fast-forwards and pushes the target, and runs `todo done <id> --commit <sha> --defer-verify --agent phase-<id>-<runner>` for you.
+- Change only the files listed in your brief and commit them on your branch. Then run `phase land <id> --note "<result>"`: before joining the land line it rebases onto the target branch and runs the land check (skipping the built-in Rust check when no changed file can affect it), then waits in order of arrival without a time limit, rebases again under the lock and repeats the check only when the target moved in files the check depends on, fast-forwards and pushes the target, and runs `todo done <id> --commit <sha> --defer-verify --agent phase-<id>-<runner>` for you (DEC-070). Never kill or restart a waiting `phase land`: it loses its place in line.
 - A task with no repository change (its result is only a todo note) still ends with `phase land <id> --note "<result>"`: it lands an empty commit and finishes the task under your agent name.
 - When the project has a land check (`land_check_cmd` in `phase.toml`), run `phase land <id> --check` before you land: it runs the check on your worktree as it is now, including uncommitted files, without rebasing or landing anything. Fix what it reports in your own files, then run it again. The check runs when you land anyway, so a failure found there costs a round trip.
 - Never add a lint or type suppression to get a check to pass (`#[allow(...)]`, `eslint-disable`, `@ts-ignore`, `@ts-expect-error`, `# noqa`, `# type: ignore`, `// ignore:`) unless your brief asks for it. Fix the cause; if you cannot, report it with `todo stuck`.
@@ -149,7 +172,7 @@ Follow the rules for the active phase and report back to your orchestrator.
 
 ## The Machine Queue
 
-- Tests, builds and `LIVE_TEST` phases of all projects on this PC take turns (DEC-069). Start `phase run ...`, `phase baseline`, `phase test-changed`, and `phase advance` from `BUILD` in the background: the wait plus the run can outlast a tool call.
+- Heavy commands and `LIVE_TEST` phases of all projects on this PC coordinate through the machine-wide queue (DEC-074): up to two projects share the compute lane when the PC has room, while `LIVE_TEST` stays one project at a time. Start `phase run ...`, `phase baseline`, `phase test-changed`, and `phase advance` from `BUILD` in the background: the wait plus the run can outlast a tool call.
 - A `Waiting for ...` line is normal; `phase queue` shows who has the screen and who is ahead. Never kill or restart a waiting run or `phase advance`, since it then loses its place.
 - Never run the test or build command directly to skip the line, and never set `PHASE_QUEUE_DIR` or `PHASE_QUEUE_TOKEN`.
 
@@ -159,11 +182,12 @@ Follow the rules for the active phase and report back to your orchestrator.
 - Write production code and tests only.
 - Static checks are allowed (`cargo check`, `cargo clippy`, `cargo fmt`, `tsc --noEmit`, `eslint`, `ruff`, `mypy`, `flutter analyze`, `dart analyze`).
 - NEVER run test runners or build commands (`cargo test`, `cargo build`, `pytest`, `npm test`, `npm run build`, etc.); `phase guard` blocks them. Tests run later in `TEST`.
+- Only when a number decides the design, measure it with `phase run probe --reason "<what is measured>" -- <command>` (also in `TEST`; time and count are limited, no stamp, DEC-076). Test runners and the configured commands are refused; a `cargo build` that names an example or a bench is allowed (`cargo build --release --example probe`).
 
 ### TEST
 - Run tests through `phase run test` (or fix failing tests and re-run).
-- If `test_cmd` is `phase test-changed`, it runs exactly the tests whose inputs changed since they last passed. To see why a test runs, run `phase test-changed --explain <file>`: it runs nothing and is also allowed in CODE.
-- Run only the tests of the files you changed and of the code that uses them, never the whole suite as a routine step. `phase run test` gives `test_cmd` the changed files in `PHASE_CHANGED_FILES`; under the default `test_scope = "changed"` the guard refuses whole-suite test commands in TEST.
+- Tests are chosen by `phase test-changed`. Never write your own selection and never set a whole-suite `test_cmd`. To see why a test runs, run `phase test-changed --explain <file>`: it runs nothing and is also allowed in CODE. Under the default `test_scope = "changed"`, the guard refuses whole-suite test commands in TEST.
+- A project's test script may report covered task checks in `PHASE_COVERED_CHECKS_PATH` (DEC-071). When you write or change such a script, report a task only when the tests of its check (listed in `PHASE_TASK_CHECKS_PATH`) really ran.
 - Production code edits are restricted according to the repository's `phase.toml` rules.
 
 ### BUILD
@@ -178,5 +202,5 @@ Follow the rules for the active phase and report back to your orchestrator.
 ## Protected Files and Commands
 
 - Never edit `phase.toml` during an active cycle, `<git-common-dir>/phase/`, or remove the `phase guard` hook from `.claude/settings.json` or `.agents/hooks.json`.
-- Never run owner-only commands (`phase off`, `phase set --force`, `phase repair`, `phase config accept`, `phase baseline accept`, `phase hooks uninstall`, `phase queue free-screen`).
+- Never run owner-only commands (`phase off`, `phase set --force`, `phase repair`, `phase config accept`, `phase baseline accept`, `phase hooks uninstall`, `phase queue free-screen`, or `phase run test --all` in a cycle).
 - If blocked, run `todo stuck <id> --note "<reason>" --agent phase-<id>-<runner>` and report to the orchestrator.
