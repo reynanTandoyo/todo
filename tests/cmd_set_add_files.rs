@@ -309,10 +309,9 @@ fn add_files_refuses_unset_files_and_an_empty_note() {
 }
 
 #[test]
-fn adding_only_listed_files_writes_nothing() {
+fn adding_only_listed_files_writes_the_note() {
     let tmp = TempDir::new().unwrap();
     let (home, work, todo_file) = setup_proj(&tmp, &alice_owns(Some("src/a.rs")));
-    let before = read_text(&todo_file);
 
     let out = run(
         &home,
@@ -329,11 +328,102 @@ fn adding_only_listed_files_writes_nothing() {
         ],
     );
     assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    let text = read_text(&todo_file);
     assert!(
-        stdout_text(&out).contains("nothing written"),
-        "stdout: {}",
-        stdout_text(&out)
+        text.contains("- files: src/a.rs\n"),
+        "the files line changed:\n{text}"
     );
+    assert!(
+        text.lines().any(|line| line.starts_with("- note (")
+            && line.contains(", alice): ")
+            && line.ends_with("files already listed: src/a.rs \u{2014} x")),
+        "the note of alice is missing:\n{text}"
+    );
+}
+
+#[test]
+fn the_other_changes_are_written_when_the_files_are_listed() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &alice_owns(Some("src/a.rs")));
+
+    let out = run(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "alice",
+            "set",
+            "T-001",
+            "--add-files",
+            "src/a.rs",
+            "--note",
+            "x",
+            "--priority",
+            "P0",
+        ],
+    );
+    assert!(out.status.success(), "stderr: {}", stderr_text(&out));
+    let text = read_text(&todo_file);
+    assert!(
+        text.contains("priority: P0"),
+        "the priority is not written:\n{text}"
+    );
+    assert!(
+        !text.contains("priority: P1"),
+        "the old priority is still there:\n{text}"
+    );
+    assert!(
+        text.contains("files already listed: src/a.rs \u{2014} x"),
+        "the note is missing:\n{text}"
+    );
+}
+
+#[test]
+fn json_has_the_task_when_the_files_are_listed() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, _) = setup_proj(&tmp, &alice_owns(Some("src/a.rs")));
+
+    let out = run(
+        &home,
+        &work,
+        &[
+            "--json",
+            "--agent",
+            "alice",
+            "set",
+            "T-001",
+            "--add-files",
+            "src/a.rs",
+            "--note",
+            "x",
+        ],
+    );
+    assert!(out.status.success(), "stdout: {}", stdout_text(&out));
+    let json = parse_json(&out.stdout);
+    assert_eq!(json["data"]["id"], "T-001", "{json}");
+}
+
+#[test]
+fn add_files_without_an_entry_is_a_usage_error() {
+    let tmp = TempDir::new().unwrap();
+    let (home, work, todo_file) = setup_proj(&tmp, &alice_owns(Some("src/a.rs")));
+    let before = read_text(&todo_file);
+
+    let out = run(
+        &home,
+        &work,
+        &[
+            "--agent",
+            "alice",
+            "set",
+            "T-001",
+            "--add-files",
+            " , ",
+            "--note",
+            "x",
+        ],
+    );
+    assert_eq!(out.status.code(), Some(2), "{}", stderr_text(&out));
     assert_eq!(read_text(&todo_file), before);
 }
 

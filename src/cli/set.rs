@@ -29,7 +29,7 @@ pub const META: CommandMeta = CommandMeta {
     name: "set",
     summary: "Edit fields or title of a task",
     kind: CommandKind::Write,
-    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. `--add-files <entries> --note <why>` adds entries to files, keeps the ones there and writes the note `files added: <entries> — <why>`; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6). For example `todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1`. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
+    details: "Updates task fields (`--title`, `--priority`, `--difficulty`, `--type`, `--area`, `--milestone`, `--goal`, `--why`, `--summary`, `--final`, `--depends`, `--files`, `--read`, `--problem`, `--fix`, `--steps`, `--accept`, `--verify`, `--commit`), arbitrary `--field key=value` pairs, or removes fields with `--unset key`. `--steps` takes one step per line and replaces the whole list. `--final <reason>` keeps a task above the target level on purpose; it is refused for a task at the target level, a milestone, question or idea, and `--unset final` removes it. `--milestone` moves the entry, with everything below it, under another milestone; `--unset milestone` makes it top-level. `--commit <hash|HEAD>` replaces the `commit` of a done task after checking, as `done --commit` does, that the commit exists and changed nothing outside the task's `files` (`--force` allows it). Edits combined `- priority:` lines in place. `--add-files <entries> --note <why>` adds entries to files, keeps the ones there and writes the note `files added: <entries> — <why>`; an entry that another agent's task holds refuses it with FILES_BUSY unless --force (R-SCOPE-6). When every entry is listed already, files stays as it is and the note is `files already listed: <entries> — <why>`. For example `todo set T-012 --add-files src/lib.rs --note \"registers the new command\" --agent agent-1`. Refuses changing or unsetting `status`, `owner`, or `claimed`.",
     examples: &[
         "todo set T-012 --priority P0 --area cli --agent agent-1",
         "todo set T-012 --verify \"cargo test\" --steps @steps.txt --agent agent-1",
@@ -205,7 +205,8 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         None => None,
     };
 
-    // `--add-files` (R-SCOPE-6): the new `files` value and its note, written with the other changes.
+    // `--add-files` (R-SCOPE-6): the new `files` value (`None` when every entry is listed already) and the
+    // note, written with the other changes.
     let added = match args.add_files.as_deref() {
         Some(add) => {
             if parsed_unsets.iter().any(|key| key == "files") {
@@ -230,22 +231,7 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
                     "--note cannot be empty for --add-files",
                 ));
             }
-            match files_to_add(ctx, &args.task, add, note)? {
-                Some(added) => Some(added),
-                None => {
-                    let listed: Vec<&str> = raw_entries(add).collect();
-                    if out.is_json() {
-                        out.emit_json_ok(META.name, &json!({"task": args.task, "added": []}));
-                    } else {
-                        out.write_line(&format!(
-                            "{}: files already list {}; nothing written",
-                            args.task,
-                            listed.join(", ")
-                        ));
-                    }
-                    return Ok(());
-                }
-            }
+            Some(files_to_add(ctx, &args.task, add, note)?)
         }
         None => None,
     };
@@ -281,7 +267,9 @@ pub fn run(args: Args, ctx: &Context, out: &mut Output) -> Result<()> {
         }
     }
     if let Some((value, note_text)) = &added {
-        changes.push(SetChange::Field("files", value));
+        if let Some(value) = value {
+            changes.push(SetChange::Field("files", value));
+        }
         changes.push(SetChange::Note(note_text));
     }
     for (key, value) in &parsed_fields {
@@ -426,15 +414,20 @@ fn checked_commit(ctx: &Context, task_input: &str, raw: &str) -> Result<String> 
     Ok(commit)
 }
 
-/// The new `files` value and the note for `set --add-files` (R-SCOPE-6), or `None` when every entry of
-/// `add` is already listed. An entry that a task of another agent holds is refused with `FILES_BUSY`
-/// unless `--force` is given; with `--force` the note names the holders.
+/// The new `files` value and the note for `set --add-files` (R-SCOPE-6). The value is `None` when every
+/// entry of `add` is already listed: `files` then stays as it is, and the note says so
+/// (`files already listed: <entries> — <why>`). `add` must name a file, else a usage error (exit 2). An
+/// entry that a task of another agent holds is refused with `FILES_BUSY` unless `--force` is given; with
+/// `--force` the note names the holders.
 fn files_to_add(
     ctx: &Context,
     task_input: &str,
     add: &str,
     note: &str,
-) -> Result<Option<(String, String)>> {
+) -> Result<(Option<String>, String)> {
+    if raw_entries(add).find_map(ScopeEntry::parse).is_none() {
+        return Err(TodoError::new(ErrorCode::Usage, "--add-files names no file"));
+    }
     ctx.require_agent()?;
     let (found, cfg) = ctx.load_config_with_found()?;
     let bytes = read_file_with_snapshot(&found.path)?.bytes;
@@ -465,7 +458,13 @@ fn files_to_add(
         kept.push(raw);
     }
     if kept.is_empty() {
-        return Ok(None);
+        let entries: Vec<&str> = raw_entries(add).collect();
+        let text = format!(
+            "files already listed: {} \u{2014} {}",
+            entries.join(", "),
+            note.trim()
+        );
+        return Ok((None, text));
     }
 
     let kept_text = kept.join(", ");
@@ -505,7 +504,7 @@ fn files_to_add(
         format!("{}, {kept_text}", existing.join(", "))
     };
     let note_text = format!("files added: {kept_text} \u{2014} {}{suffix}", note.trim());
-    Ok(Some((value, note_text)))
+    Ok((Some(value), note_text))
 }
 
 fn parse_field_pairs(raw: &[String]) -> Result<Vec<(String, String)>> {
