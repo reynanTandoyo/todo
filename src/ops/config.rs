@@ -9,7 +9,7 @@ use crate::doc::{IdConfig, Task};
 use crate::error::{ErrorCode, Result, TodoError};
 use crate::find::{WorktreeMode, fs_path};
 use crate::lock::LockConfig;
-use crate::ops::scope::{ScopeEntry, outside_folder_reason};
+use crate::ops::scope::{ScopeEntry, outside_folder_reason, parse_files};
 
 /// File name of the optional project configuration file next to `TODO.md` (`R-CFG-2`).
 pub const CONFIG_FILENAME: &str = "todo.toml";
@@ -51,6 +51,9 @@ pub const DEFAULT_VERIFY_ATTEMPTS: u64 = 3;
 
 /// Default `level1_max_files` from requirements §5.14 (`R-DETAIL-2`).
 pub const DEFAULT_LEVEL1_MAX_FILES: usize = 3;
+
+/// Default `always_in_scope` (`R-SCOPE-11`): the folder of the decision log, which every commit may change.
+const DEFAULT_ALWAYS_IN_SCOPE: &str = "DOSSIER/";
 
 /// When the `verify` command of a task runs (`verify_when`, `R-VERIFY-2`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -123,6 +126,8 @@ pub struct OpsConfig {
     pub verify_jobs: u64,
     /// files entries that never make two tasks share files (shared_files, R-SCOPE-5); empty by default.
     pub shared_files: Vec<ScopeEntry>,
+    /// files entries that every commit may change (always_in_scope, R-SCOPE-11); the folder DOSSIER/ by default.
+    pub always_in_scope: Vec<ScopeEntry>,
     /// The `target_difficulty` of `todo.toml` in the spelling of `difficulties` (`R-LEVEL-2`); `None`
     /// when the setting is absent, which means the lowest level. Read it through [`Self::target_rank`].
     pub target_set: Option<String>,
@@ -170,6 +175,7 @@ impl Default for OpsConfig {
                 .collect(),
             verify_jobs: 1,
             shared_files: Vec::new(),
+            always_in_scope: parse_files(DEFAULT_ALWAYS_IN_SCOPE),
             target_set: None,
             level1_max_files: DEFAULT_LEVEL1_MAX_FILES,
             todo_folder: None,
@@ -556,25 +562,12 @@ impl OpsConfig {
                     cfg.verify_jobs = expect_u64(&key, val, line, 1)?;
                 }
                 "shared_files" => {
-                    let mut entries = Vec::new();
-                    for text in expect_string_list(&key, val, line, false)? {
-                        if let Some(reason) = outside_folder_reason(&text) {
-                            return Err(toml_err(
-                                line,
-                                format!("shared_files entry {text:?} {reason}"),
-                            ));
-                        }
-                        match ScopeEntry::parse(&text) {
-                            Some(entry) => entries.push(entry),
-                            None => {
-                                return Err(toml_err(
-                                    line,
-                                    format!("shared_files entry {text:?} names no file"),
-                                ));
-                            }
-                        }
-                    }
-                    cfg.shared_files = entries;
+                    let texts = expect_string_list(&key, val, line, false)?;
+                    cfg.shared_files = scope_entries(&key, texts, line)?;
+                }
+                "always_in_scope" => {
+                    let texts = expect_string_list(&key, val, line, false)?;
+                    cfg.always_in_scope = scope_entries(&key, texts, line)?;
                 }
                 "verify_shell" => {
                     cfg.verify_shell = expect_string_list(&key, val, line, false)?;
@@ -629,6 +622,28 @@ impl OpsConfig {
 
         Ok(cfg)
     }
+}
+
+/// Parses the entries of a `files`-style list setting such as `shared_files` or `always_in_scope`
+/// (`R-SCOPE-5`, `R-SCOPE-11`). `key` names the setting in the error messages; an entry that is
+/// absolute, leaves the folder of `TODO.md` or names no file is refused with `line`.
+fn scope_entries(key: &str, texts: Vec<String>, line: usize) -> Result<Vec<ScopeEntry>> {
+    let mut entries = Vec::with_capacity(texts.len());
+    for text in texts {
+        if let Some(reason) = outside_folder_reason(&text) {
+            return Err(toml_err(line, format!("{key} entry {text:?} {reason}")));
+        }
+        match ScopeEntry::parse(&text) {
+            Some(entry) => entries.push(entry),
+            None => {
+                return Err(toml_err(
+                    line,
+                    format!("{key} entry {text:?} names no file"),
+                ));
+            }
+        }
+    }
+    Ok(entries)
 }
 
 fn line_at_offset(content: &str, offset: usize) -> usize {

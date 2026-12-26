@@ -521,3 +521,69 @@ fn bad_verify_jobs_and_shared_files_are_refused_with_their_line() {
         absolute.message
     );
 }
+
+#[test]
+fn always_in_scope_parses_and_replaces_its_default() {
+    // T-351 (R-SCOPE-11): the files every commit may change; the folder DOSSIER/ by default.
+    let def = OpsConfig::default();
+    assert_eq!(
+        def.always_in_scope,
+        todo::ops::scope::parse_files("DOSSIER/")
+    );
+
+    let set =
+        OpsConfig::from_toml_str("always_in_scope = [\"docs/log/\", \"CHANGELOG.md\"]\n").unwrap();
+    assert_eq!(set.always_in_scope.len(), 2);
+    assert_eq!(
+        set.always_in_scope[0],
+        todo::ops::scope::parse_files("docs/log/")[0]
+    );
+    assert_eq!(
+        set.always_in_scope[1],
+        todo::ops::scope::parse_files("CHANGELOG.md")[0]
+    );
+
+    // An empty list replaces the default with nothing.
+    let none = OpsConfig::from_toml_str("always_in_scope = []\n").unwrap();
+    assert!(none.always_in_scope.is_empty());
+}
+
+#[test]
+fn bad_always_in_scope_is_refused_with_its_line() {
+    // T-351 (R-SCOPE-11): each bad value is refused, and the error names its line and the setting.
+    let not_list = OpsConfig::from_toml_str("always_in_scope = \"DOSSIER/\"\n").unwrap_err();
+    assert_eq!(not_list.code, todo::error::ErrorCode::BadValue);
+    assert_eq!(not_list.details.line, Some(1), "{}", not_list.message);
+    assert!(
+        not_list.message.contains("always_in_scope"),
+        "got: {}",
+        not_list.message
+    );
+
+    let outside = OpsConfig::from_toml_str("\nalways_in_scope = [\"../other/\"]\n").unwrap_err();
+    assert_eq!(outside.code, todo::error::ErrorCode::BadValue);
+    assert_eq!(outside.details.line, Some(2), "{}", outside.message);
+    assert!(
+        outside.message.contains("leaves the folder"),
+        "got: {}",
+        outside.message
+    );
+    assert!(
+        outside.message.contains("always_in_scope"),
+        "got: {}",
+        outside.message
+    );
+
+    let absolute = OpsConfig::from_toml_str("always_in_scope = [\"C:/abs/\"]\n").unwrap_err();
+    assert_eq!(absolute.details.line, Some(1), "{}", absolute.message);
+    assert!(
+        absolute.message.contains("is absolute"),
+        "got: {}",
+        absolute.message
+    );
+    assert!(
+        absolute.message.contains("always_in_scope"),
+        "got: {}",
+        absolute.message
+    );
+}
