@@ -3635,6 +3635,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --add-files with only listed entries writes the note and every other change of the command; an empty list is refused with exit 2; adding a new entry works as before.
 - verify: cargo test --all-features --test cmd_set_add_files --test cmd_set
+- verified: 2026-12-26
 - commit: 2cdce70c19f689695a9ea5e3522b550083db76e8
 - issue: 22
 - reqs: R-SCOPE-6
@@ -3666,6 +3667,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: More than 5 warnings of one of the three kinds are one line after all others, --all prints each, --json has the same lines, and problems and exit codes are as before.
 - verify: cargo test --all-features --test cmd_check_groups --test cmd_check --test field_summary_check --test cmd_plan --test cmd_edit
+- verified: 2026-12-26
 - commit: 66a40192c29b6054146705b956299a0d66d41e93
 - issue: 18
 - reqs: R-CHECK-3
@@ -3693,6 +3695,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The text of plan shows at most 5 unverified tasks with the full count in the heading, --all shows all, and JSON and the other groups are unchanged.
 - verify: cargo test --all-features --test cmd_plan --test docs_json
+- verified: 2026-12-26
 - commit: e164f1f2dde6a5d2dc5ee54b6e0b9e0b8da826a0
 - issue: 18
 - reqs: R-CHECK-3, R-LEVEL-2
@@ -3718,6 +3721,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: always_in_scope is read, checked like shared_files and defaults to DOSSIER/; the errors of shared_files read as before.
 - verify: cargo test --all-features --test config_toml
+- verified: 2026-12-26
 - commit: 25e8429a4a8d5265572a6d0a06b2658031b5bcdc
 - issue: 21
 - reqs: R-SCOPE-11, R-CFG-2
@@ -3746,6 +3750,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Up to 5 files are named as before; more are a count by folder in notes and messages, while the JSON error keeps every file.
 - verify: cargo test --all-features --lib ops::scope --test cmd_done_scope --test cmd_done_committed --test cmd_apply_committed --test cmd_set_commit
+- verified: 2026-12-26
 - commit: da32b2bebc3cfca00b7dcd68c6d926657d802dd7
 - issue: 20
 - reqs: R-SCOPE-10
@@ -3774,6 +3779,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: check_shared_commit accepts a commit whose files all belong to one of the tasks, refuses or, with force, returns the files outside, and is covered by unit tests.
 - verify: cargo test --all-features --lib ops::scope
+- verified: 2026-12-26
 - commit: db95a2c2e779f2d5290ee19b8d4d8dfc35f4d8f8
 - issue: 19
 - reqs: R-SCOPE-9
@@ -3803,6 +3809,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The new functions answer for any number of commits, honour always_in_scope for the scope only, and the old functions are untouched.
 - verify: cargo test --all-features --lib ops::commit_files --test ops_commit_files
+- verified: 2026-12-26
 - commit: e5872e7db9df707eb91d091bb985483d178c0853
 - issue: 23
 - reqs: R-SCOPE-8, R-SCOPE-11
@@ -3813,7 +3820,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
 
 ### T-355 · done --commit takes several commits and records all of them
 - status: done
-- owner: phase-T-355-claude
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: cli
 - milestone: T-347
 - why: a task finished in two commits keeps only the last one, and the commit with the real fix is not in the task (GitHub issue 23)
@@ -3833,17 +3840,20 @@ Each step is now written once for the page, and a chain is drawn when it is open
   9. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done takes any number of commits, checks their files together, compares the folder with the newest, and records all of them in the order given; one commit works as before.
 - verify: cargo test --all-features --test cmd_done_commits --test cmd_done --test cmd_done_scope --test cmd_done_committed --test cmd_done_by --test cmd_given_back --test cmd_done_other_commit
+- attempts: 1
+- verified: 2026-12-26
 - commit: 4f4e9e03438672b3fb5c62966727de7bc19d011a
 - issue: 23
 - reqs: R-SCOPE-8, R-WRITE-21
-- by: Reynan Henry Tandoyo
 - note (2026-12-26, claude-main): added
 - note (2026-12-26, phase-T-355-claude): verify deferred
 - note (2026-12-26, phase-T-355-claude): done — done takes several --commit names (repeated or comma-separated): the files of all are checked together, the commit field keeps all in the order given, and a reopened task reuses its recorded commits; 7 tests in tests/cmd_done_commits.rs; fmt and clippy pass in CODE, tests run in TEST
+- note (2026-12-26, phase): stuck — verify failed after done: a_later_commit_changing_the_files_refuses_done_of_an_earlier_commit | test result: FAILED. 11 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.37s | error: test failed, to rerun pass `--test cmd_done_committed`
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-356 · set --commit takes several commits
 - status: done
-- owner: phase-T-356-claude
+- owner: phase
 - priority: P1 · difficulty: 1 · type: feature · area: cli
 - milestone: T-347
 - why: correcting the commit of a finished task must be able to name all of its commits (GitHub issue 23)
@@ -3860,13 +3870,16 @@ Each step is now written once for the page, and a chain is drawn when it is open
   6. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: set --commit takes several commits with the same checks as done and writes them all; one commit works as before.
 - verify: cargo test --all-features --test cmd_set_commit --test cmd_set
+- attempts: 1
+- verified: 2026-12-26
 - commit: be28ac9f97a75063441338b609d9b62949ccfa4d
 - issue: 23
 - reqs: R-SCOPE-8, R-WRITE-20
-- by: Reynan Henry Tandoyo
 - note (2026-12-26, claude-main): added
 - note (2026-12-26, phase-T-356-claude): verify deferred
 - note (2026-12-26, phase-T-356-claude): done — set --commit takes several commits: --commit is repeated or comma-separated, each name is resolved, and the files of all are checked together with scope_of_commits; two tests added in tests/cmd_set_commit.rs; fmt, clippy and the land check pass in CODE; tests run in TEST.
+- note (2026-12-26, phase): stuck — verify failed after done: set_commit_checks_the_files_of_every_commit | test result: FAILED. 3 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.13s | error: test failed, to rerun pass `--test cmd_set_commit`
+- note (2026-12-26, phase): done — verify passed again after give-back
 
 ### T-357 · A done operation of apply takes several commits
 - status: done
@@ -3888,6 +3901,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   7. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: A done operation takes one or several commits with the same checks and the same written value as done.
 - verify: cargo test --all-features --test cmd_apply_committed --test cmd_apply --test cmd_done_scope
+- verified: 2026-12-26
 - commit: e4c7f69b91f6d73448239e8946c58e08a6d41099
 - issue: 23
 - reqs: R-SCOPE-8, R-WRITE-15
@@ -3917,6 +3931,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: A file changed by a later commit is reported with that commit and the way to name it; an uncommitted change is reported as before; files_uncommitted still lists both.
 - verify: cargo test --all-features --lib ops:: --test ops_commit_files --test cmd_done_committed --test cmd_apply_committed
+- verified: 2026-12-26
 - commit: 87ba6bc5dd4808a66dd7f0013f9c3aee1540373f
 - issue: 23
 - reqs: R-SCOPE-8, R-SCOPE-3
@@ -3947,6 +3962,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   10. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Seven cases are covered: a later commit, naming it, an uncommitted change, both, two later commits, an unusual file name and --force.
 - verify: cargo test --all-features --test cmd_done_later_commits
+- verified: 2026-12-26
 - commit: b6dba97d95e74e90a7874a05bd3da79517f256d4
 - issue: 23
 - reqs: R-SCOPE-8, R-SCOPE-3
@@ -3975,6 +3991,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: The default, an empty list, a named file, set --commit, apply and the check of a task's own files are covered.
 - verify: cargo test --all-features --test cmd_always_in_scope
+- verified: 2026-12-26
 - commit: 6a9cbe558a740dc08fe1cd9c58332ed76cbe8eb5
 - issue: 21
 - reqs: R-SCOPE-11
@@ -4007,6 +4024,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: done with several tasks and --commit finishes all of them in one write or none, checks the commit against their files together, runs each distinct verify command once and names the others in each note; done with one task is unchanged.
 - verify: cargo test --all-features --test cmd_done --test cmd_done_scope --test cmd_done_check --test cmd_done_from_blocked --test cmd_done_commits
+- verified: 2026-12-26
 - commit: 3aadd3cbc1e37c9765636a7b3d0c54fe3b59dd44
 - issue: 19
 - reqs: R-SCOPE-9
@@ -4038,6 +4056,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   11. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: All or none, the shared check, --force, another agent's task, one run of a shared check, a failed check, the refused uses and the JSON shape are covered.
 - verify: cargo test --all-features --test cmd_done_shared
+- verified: 2026-12-26
 - commit: c33671b85b7d4e68101cbe95b31909833f351a91
 - issue: 19
 - reqs: R-SCOPE-9
@@ -4066,6 +4085,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Both documents describe several commits, several tasks, always_in_scope, later_commits and the grouped output as the requirements have them.
 - verify: cargo test --all-features --test docs_json --test docs_exit_codes
+- verified: 2026-12-26
 - commit: f66f0d238b7c1e992191dc29d125daabacc8df4b
 - issue: 18, 19, 20, 21, 22, 23
 - reqs: R-SCOPE-8, R-SCOPE-9, R-SCOPE-10, R-SCOPE-11, R-CHECK-3
@@ -4091,6 +4111,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. Run cargo fmt --all and cargo clippy --all-targets --all-features -- -D warnings, and commit. During a phase cycle (phase status shows CODE) stop there and finish as phase help worker says: tests and the verify line run later in TEST. With no cycle running, also run the verify line and the checks of AGENTS.md before todo done.
 - accept: Both texts name the new options, the worker text has no more lines than before, and the common rules are unchanged.
 - verify: cargo test --all-features --lib agents --test cmd_help_roles --test cmd_agents
+- verified: 2026-12-26
 - commit: 067035475544ee7463c5b87452079d6c8981d602
 - issue: 19, 21, 23
 - reqs: R-AGENT-1, R-SCOPE-8, R-SCOPE-9, R-SCOPE-11
