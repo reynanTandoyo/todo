@@ -3605,14 +3605,17 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-25, claude-main): done — the bar keeps its gap to the name in a box without a description
 
 ### T-347 · Finishing work needs no workaround, and reports stay short
-- status: open
-- owner: —
+- status: done
+- owner: claude-main
 - priority: P1 · type: milestone
 - goal: An agent finishes one task from several commits, or several tasks from one commit, without --force and without widening files; nothing it writes is lost, and check, plan and notes stay short on a list with a long history.
 - why: GitHub issues 18 to 23, all found in daily use of 1.11.0 on a list with more than 400 finished tasks
 - summary: Finishing work gets simpler: one task may have several saved steps, and several small tasks may share one. Reports no longer repeat the same remark hundreds of times.
+- commit: e6efb8d
 - issue: 18, 19, 20, 21, 22, 23
+- by: Reynan Henry Tandoyo
 - note (2026-12-26, claude-main): added
+- note (2026-12-26, claude-main): done — A task can record several commits, several tasks can share one, no note is lost, and check and plan stay short: on a real list check went from 40 KB to under 1 KB and plan from 99 KB to under 2 KB
 
 ### T-348 · set --add-files writes its note and the other changes when the files are listed already
 - status: done
