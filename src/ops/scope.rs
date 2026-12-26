@@ -620,9 +620,65 @@ pub enum CommitScope {
     NoGit,
     /// Git can be used, and `done` got no `--commit`.
     NoCommit,
-    /// The files the commit changed, relative to the folder of `TODO.md`, with `/` separators and
-    /// without `TODO.md` and the archive file. A path outside that folder starts with `../`.
-    Changed(Vec<String>),
+    /// Git can be used, and `done` got a commit.
+    Changed {
+        /// The commits as they were given to git, such as `08ca7bd` or `HEAD`.
+        commits: Vec<String>,
+        /// The files the commits changed, relative to the folder of `TODO.md`, with `/` separators and
+        /// without `TODO.md` and the archive file. A path outside that folder starts with `../`.
+        files: Vec<String>,
+    },
+}
+
+/// Up to this many files are named in a refusal or a note (R-SCOPE-10).
+const FILES_NAMED: usize = 5;
+
+/// Up to this many folders are counted by name in a refusal or a note; the files of the others are
+/// one last part (R-SCOPE-10).
+const FOLDERS_NAMED: usize = 5;
+
+/// The files of a refusal or a `--force` note, as R-SCOPE-10 writes them. Up to `FILES_NAMED` files
+/// are named, joined with `, `. More become a count, the commits (when given) and a count by top
+/// folder, the largest first: `61 files in 08ca7bd (crates/ 38, src/ 15, ./ 8)`. `./` stands for a
+/// file next to `TODO.md`.
+#[must_use]
+pub fn files_text(files: &[&str], commits: &[String]) -> String {
+    if files.len() <= FILES_NAMED {
+        return files.join(", ");
+    }
+    let mut counts: HashMap<&str, usize> = HashMap::new();
+    for &file in files {
+        let folder = match file.find('/') {
+            Some(cut) => &file[..=cut],
+            None => "./",
+        };
+        *counts.entry(folder).or_insert(0) += 1;
+    }
+    let mut folders: Vec<(&str, usize)> = counts.into_iter().collect();
+    folders.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(b.0)));
+    let rest: usize = folders
+        .iter()
+        .skip(FOLDERS_NAMED)
+        .map(|(_, count)| count)
+        .sum();
+    let mut parts: Vec<String> = folders
+        .iter()
+        .take(FOLDERS_NAMED)
+        .map(|(name, count)| format!("{name} {count}"))
+        .collect();
+    if rest > 0 {
+        parts.push(format!("{rest} in other folders"));
+    }
+    let counted = parts.join(", ");
+    if commits.is_empty() {
+        format!("{} files ({counted})", files.len())
+    } else {
+        format!(
+            "{} files in {} ({counted})",
+            files.len(),
+            commits.join(", ")
+        )
+    }
 }
 
 /// Checks a `done` of `task` against its `files` and the commit it named (`R-SCOPE-2`). A task
@@ -650,7 +706,10 @@ pub fn check_done_commit(
         )
         .with_task(id_str)),
         CommitScope::NoCommit => Ok(None),
-        CommitScope::Changed(changed) => {
+        CommitScope::Changed {
+            commits,
+            files: changed,
+        } => {
             let entries = parse_files(files);
             let outside: Vec<&str> = changed
                 .iter()
@@ -660,14 +719,14 @@ pub fn check_done_commit(
             if outside.is_empty() {
                 return Ok(None);
             }
-            let list = outside.join(", ");
+            let list = files_text(&outside, commits);
             if force {
                 return Ok(Some(format!("forced done outside files: {list}")));
             }
             Err(TodoError::new(
                 ErrorCode::OutOfScope,
                 format!(
-                    "{id_str} changed files outside its files: {list}; pass --force to finish it anyway"
+                    "{id_str} changed files outside its files: {list}; add them with todo set {id_str} --add-files <files> --note <why>, name every task this commit finishes in one done, or pass --force to finish it anyway"
                 ),
             )
             .with_task(id_str)
@@ -701,7 +760,7 @@ pub fn check_done_committed(
     if kept.is_empty() {
         return Ok(None);
     }
-    let list = kept.join(", ");
+    let list = files_text(&kept, &[]);
     if force {
         return Ok(Some(format!(
             "forced done with uncommitted changes: {list}"
@@ -869,5 +928,82 @@ mod tests {
         let shared = parse_files("frame/messages");
         let entries = parse_files("frame/messages/de.ftl");
         assert!(without_shared(entries, &shared).is_empty());
+    }
+
+    #[test]
+    fn five_files_are_all_named_whatever_the_commit() {
+        let files = [
+            "src/a.rs",
+            "src/b.rs",
+            "tests/c.rs",
+            "README.md",
+            "docs/d.md",
+        ];
+        assert_eq!(
+            files_text(&files, &[]),
+            "src/a.rs, src/b.rs, tests/c.rs, README.md, docs/d.md"
+        );
+        assert_eq!(
+            files_text(&files, &["08ca7bd".to_string()]),
+            "src/a.rs, src/b.rs, tests/c.rs, README.md, docs/d.md"
+        );
+    }
+
+    #[test]
+    fn six_files_in_one_folder_are_counted_with_their_commit() {
+        let files = [
+            "src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "src/f.rs",
+        ];
+        assert_eq!(
+            files_text(&files, &["08ca7bd".to_string()]),
+            "6 files in 08ca7bd (src/ 6)"
+        );
+    }
+
+    #[test]
+    fn a_list_over_seven_folders_is_sorted_and_ends_in_the_other_folders() {
+        // Eight folders, `./` for the two files next to TODO.md; `docs/`, `examples/` and `lib/` are
+        // the three folders left out.
+        let files = [
+            "src/a.rs",
+            "src/b.rs",
+            "src/c.rs",
+            "crates/x.rs",
+            "crates/y.rs",
+            "tests/t1.rs",
+            "tests/t2.rs",
+            "README.md",
+            "NOTES.md",
+            "docs/d.md",
+            "lib/l.rs",
+            "bin/b.rs",
+            "examples/e.rs",
+        ];
+        assert_eq!(
+            files_text(&files, &["08ca7bd".to_string()]),
+            "13 files in 08ca7bd (src/ 3, ./ 2, crates/ 2, tests/ 2, bin/ 1, 3 in other folders)"
+        );
+    }
+
+    #[test]
+    fn two_commits_are_both_named() {
+        let files = [
+            "src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "src/f.rs",
+        ];
+        let commits = ["08ca7bd".to_string(), "1a2b3c4".to_string()];
+        assert_eq!(
+            files_text(&files, &commits),
+            "6 files in 08ca7bd, 1a2b3c4 (src/ 6)"
+        );
+    }
+
+    #[test]
+    fn without_commits_there_is_no_in() {
+        let files = [
+            "src/a.rs", "src/b.rs", "src/c.rs", "src/d.rs", "src/e.rs", "src/f.rs",
+        ];
+        let text = files_text(&files, &[]);
+        assert_eq!(text, "6 files (src/ 6)");
+        assert!(!text.contains(" in "), "{text}");
     }
 }

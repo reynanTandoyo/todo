@@ -48,7 +48,10 @@ pub fn commit_scope(
         .into_iter()
         .filter(|path| !always_allowed.iter().any(|name| same_path(path, name)))
         .collect();
-    Ok(CommitScope::Changed(changed))
+    Ok(CommitScope::Changed {
+        commits: vec![commit.to_string()],
+        files: changed,
+    })
 }
 
 /// [`commit_scope`] for the TODO.md at `todo_file`, as `done` and the `done` operations of `apply`

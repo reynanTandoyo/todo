@@ -916,3 +916,73 @@ fn apply_refuses_a_batch_with_a_commit_outside_the_files_before_the_verify_comma
     );
     assert_eq!(fs::read(&p.todo).expect("read TODO.md"), before);
 }
+
+// R-SCOPE-10: more than five files outside the task are counted by folder in the refusal and in the note.
+
+/// Seven files outside `src/`: five in `crates/`, two next to TODO.md.
+const SEVEN_OUTSIDE: [&str; 7] = [
+    "crates/alpha/src/one.rs",
+    "crates/alpha/src/two.rs",
+    "crates/beta/three.rs",
+    "crates/beta/four.rs",
+    "crates/gamma/five.rs",
+    "notes-one.md",
+    "notes-two.md",
+];
+
+/// Commits [`SEVEN_OUTSIDE`] as the work of T-001, next to the first commit inside `src/`.
+fn commit_seven_files_outside(p: &Proj) {
+    for rel in SEVEN_OUTSIDE {
+        write(&p.work, rel, "outside the task\n");
+    }
+    commit(&p.work, &SEVEN_OUTSIDE, "T-001: work");
+}
+
+#[test]
+fn many_files_outside_are_counted_by_folder() {
+    let p = project("1", Some("src/"));
+    repo_with_first_commit(&p);
+    commit_seven_files_outside(&p);
+    let before = fs::read(&p.todo).expect("read TODO.md");
+
+    let out = done(&p, &["--commit", "HEAD"]);
+    assert_eq!(out.status.code(), Some(1));
+    let json = parse_json(&out.stdout);
+    assert_eq!(json["error"]["code"], "OUT_OF_SCOPE", "{json}");
+    let message = json["error"]["message"].as_str().unwrap_or_default();
+    assert!(message.contains("7 files in "), "{json}");
+    assert!(message.contains("(crates/ 5, ./ 2)"), "{json}");
+    assert!(message.contains("--add-files"), "{json}");
+    let outside = json["error"]["files_outside"].as_array();
+    assert_eq!(outside.map(Vec::len), Some(7), "{json}");
+    for rel in SEVEN_OUTSIDE {
+        assert!(
+            outside.is_some_and(|list| list.contains(&json!(rel))),
+            "{rel} is missing from files_outside: {json}"
+        );
+    }
+    assert_eq!(fs::read(&p.todo).expect("read TODO.md"), before);
+}
+
+#[test]
+fn the_forced_note_counts_many_files() {
+    let p = project("1", Some("src/"));
+    repo_with_first_commit(&p);
+    commit_seven_files_outside(&p);
+    let short = git(&p.work, &["rev-parse", "--short", "HEAD"]);
+
+    let out = done(&p, &["--commit", "HEAD", "--force"]);
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let text = read_text(&p.todo);
+    assert!(text.contains(&format!("- commit: {short}\n")), "{text}");
+    assert!(
+        text.contains(&format!(
+            "- note (2026-11-15, alice): forced done outside files: 7 files in {short} (crates/ 5, ./ 2)\n"
+        )),
+        "{text}"
+    );
+}
