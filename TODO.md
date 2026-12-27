@@ -4274,6 +4274,31 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): added
 - note (2026-12-27, claude-opus): done — phase skill install and phase agents install of phase 2.3.0; two comments in phase.toml corrected and accepted; AGENTS.md asks for 2.3.0 or newer
 
+### T-374 · check follows the folder option of pnpm, npm, yarn and uv in a verify line
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: bug · area: cli
+- why: GitHub issue 25: a wrong warning about a missing test file hides the real mistakes in a list
+- summary: The check command no longer says that a test file is missing when the command runs in another folder. It also recognises test files that the task itself will create there.
+- files: src/ops/verify_lint.rs, tests/cmd_check.rs, docs/requirements.md, CHANGELOG.md
+- problem: verify_line_problems changes the folder only for cd. With pnpm --dir frame it looks for src/a.test.ts beside TODO.md, and compares that path with the files of the task, which name frame/src/a.test.ts. So both parts of the issue have this one cause.
+- fix: Read the folder option of the program and use it for the paths of that command only
+- steps:
+  1. In src/ops/verify_lint.rs, at the start of each segment in verify_line_problems, drop a leading `cmd` with the words after it that start with `/` (`cmd /c pnpm ...`), so the real program is read.
+  2. Add an enum RunFolder { Same, Below(String), Unknown } and a function run_folder(name: &str, args: &[String]) -> RunFolder. It reads the option that changes the folder, with the value as the next word or after `=`.
+  3. pnpm: `--dir X`, `-C X`, read only before the first word that is not an option (after `exec` or a script name the words belong to the program that is started). `--filter`, `-F`, `-r`, `--recursive`, `-w`, `--workspace-root` give Unknown.
+  4. yarn: `--cwd X`, read only before the first word that is not an option. uv: `--directory X`, before `--` and before the first test file, also after `run`; `--project` does not change the folder.
+  5. npm: `--prefix X` before `--`, but Same when the command is `exec` or `x`, which stay in the current folder. `-w`, `--workspace`, `--workspaces` give Unknown.
+  6. In verify_line_problems use join_relative(&prefix, X) as the folder of this one segment only; the next segment starts from the folder of the last `cd` again. For Unknown report no missing test file in this segment.
+  7. Unit tests in the tests module of the same file, one per rule: the line of the issue with the file on disk; the same with `-C` and `--dir=`; the file missing, reported as frame/src/a.test.ts; the file missing but in `files` of the task (exact, and its folder); the option after `exec` is not read; `cd` plus `--dir`; the segment after it is back in the old folder; `cmd /c`; yarn, uv, npm run and npm exec; `--filter` is left alone.
+  8. In tests/cmd_check.rs add one test that runs `todo check` on the two cases of the issue and one really missing file: only the last one gives a warning.
+  9. docs/requirements.md, R-CHECK-1: after the paragraph about v1.8 add `From v1.12.2 (GitHub issue 25)` with these rules. CHANGELOG.md: a Fixed entry under Unreleased that names issue 25.
+- accept: both lines of issue 25 give no warning in check, add and set; a file that is really missing is still reported, with its full path; the three wrong kinds of warning on open tasks of the real list from the issue are gone
+- verify: cargo test --all-features --lib --test cmd_check
+- issue: 25
+- reqs: R-CHECK-1
+- note (2026-12-27, claude-opus): added
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
