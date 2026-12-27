@@ -4245,17 +4245,19 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): done — 24 files split into 50, helpers in tests/support/; all test bodies unchanged except one comment; the 50 files pass
 
 ### T-372 · Merge the tiny test files into files on the same topic
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-27T14:37+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P2 · difficulty: 2 · type: chore · area: tests
 - why: phase help tests: files that fit the test selection and run side by side
 - summary: Fewer tiny test programs have to be built for each test run.
 - files: tests/
 - accept: no test is lost
 - verify: cargo test --all-features --test cli_basic
+- verified: 2026-12-27
+- commit: 9c2a7ab
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — 12 files merged into 8; no test changed or deleted
 
 ## Questions
 
