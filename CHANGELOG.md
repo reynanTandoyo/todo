@@ -4,6 +4,15 @@ All notable changes to `todo` are documented in this file.
 
 ## [Unreleased]
 
+GitHub issue 25. The file format stays version 3.
+
+### Fixed
+
+- `check`, `add` and `set` no longer say that a test file of a `verify` line does not exist when the command
+  runs in another folder: `pnpm --dir frame` (also `-C`), `yarn --cwd`, `npm --prefix` and `uv --directory`
+  are followed, for files on disk and for files the task itself creates. With `pnpm --filter` and other
+  options that pick packages by name the test files are not checked (`R-CHECK-1`).
+
 ## [1.12.1] - 2026-12-26
 
 GitHub issue 24. The file format stays version 3.

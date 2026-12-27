@@ -38,7 +38,8 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
     // The folder the next command runs in, with its path from `base` as written.
     let mut prefix = String::new();
     for segment in line.split("&&").flat_map(|part| part.split(';')) {
-        let tokens: Vec<String> = segment.split_whitespace().map(unquote).collect();
+        let words: Vec<String> = segment.split_whitespace().map(unquote).collect();
+        let tokens = without_cmd(&words);
         let Some(program) = tokens.first() else {
             continue;
         };
@@ -52,8 +53,15 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
             }
             continue;
         }
-        let work = base.join(&prefix);
         let name = program_name(program);
+        // An option such as `pnpm --dir frame` changes the folder of this command only.
+        let run_folder = run_folder(&name, tokens.get(1..).unwrap_or_default());
+        let folder_known = run_folder != RunFolder::Unknown;
+        let prefix = match run_folder {
+            RunFolder::Below(folder) => join_relative(&prefix, &folder),
+            RunFolder::Same | RunFolder::Unknown => prefix.clone(),
+        };
+        let work = base.join(&prefix);
         if INTERPRETERS.contains(&name.as_str())
             && let Some(script) = interpreter_script(tokens.get(1..).unwrap_or_default())
         {
@@ -76,7 +84,7 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
                 if let Some(path) = tokens.next() {
                     check_file(path, "manifest", &prefix, base, files, &mut problems);
                 }
-            } else if is_test_file(token) {
+            } else if folder_known && is_test_file(token) {
                 let path = token.split("::").next().unwrap_or(token);
                 check_file(path, "test file", &prefix, base, files, &mut problems);
             }
@@ -84,6 +92,85 @@ pub fn verify_line_problems(line: &str, base: &Path, files: &[&str]) -> Vec<Stri
     }
     problems.dedup();
     problems
+}
+
+/// The folder a program works in, as far as its own options say (`R-CHECK-1`, GitHub issue 25).
+#[derive(Debug, PartialEq, Eq)]
+enum RunFolder {
+    /// No option changes the folder.
+    Same,
+    /// An option names this folder, relative to the one the command starts in.
+    Below(String),
+    /// An option picks packages by name, so the folder cannot be read from the line.
+    Unknown,
+}
+
+/// Reads the option of a package runner that changes the folder: `pnpm --dir` and `-C`,
+/// `yarn --cwd`, `npm --prefix` and `uv --directory`. Words that belong to the program it starts
+/// are not read. An option that picks packages (`pnpm --filter`, `npm --workspace`) gives
+/// [`RunFolder::Unknown`].
+fn run_folder(name: &str, args: &[String]) -> RunFolder {
+    let (folder_options, package_options): (&[&str], &[&str]) = match name {
+        "pnpm" => (
+            &["--dir", "-C"],
+            &[
+                "--filter",
+                "-F",
+                "-r",
+                "--recursive",
+                "-w",
+                "--workspace-root",
+            ],
+        ),
+        "yarn" => (&["--cwd"], &[]),
+        "npm" => (&["--prefix"], &["-w", "--workspace", "--workspaces"]),
+        "uv" => (&["--directory"], &[]),
+        _ => return RunFolder::Same,
+    };
+    // pnpm and yarn read their options only before the command; npm and uv also after it.
+    let only_before_command = matches!(name, "pnpm" | "yarn");
+    let mut folder = None;
+    let mut command: Option<&str> = None;
+    let mut args = args.iter();
+    while let Some(arg) = args.next() {
+        if arg == "--" || is_test_file(arg) {
+            break;
+        }
+        if !arg.starts_with('-') {
+            if only_before_command {
+                break;
+            }
+            command = command.or(Some(arg.as_str()));
+            continue;
+        }
+        let (option, value) = match arg.split_once('=') {
+            Some((option, value)) => (option, Some(value)),
+            None => (arg.as_str(), None),
+        };
+        if package_options.contains(&option) {
+            return RunFolder::Unknown;
+        }
+        if folder_options.contains(&option) {
+            folder = value.or_else(|| args.next().map(String::as_str));
+        }
+    }
+    match folder {
+        // `npm exec` stays in the current folder, whatever `--prefix` says.
+        Some(_) if name == "npm" && matches!(command, Some("exec" | "x")) => RunFolder::Same,
+        Some(folder) => RunFolder::Below(folder.to_string()),
+        None => RunFolder::Same,
+    }
+}
+
+/// The words of a command without a leading `cmd /c`, so that the program it starts is read.
+fn without_cmd(words: &[String]) -> &[String] {
+    match words {
+        [first, rest @ ..] if program_name(first) == "cmd" => {
+            let options = rest.iter().take_while(|word| word.starts_with('/')).count();
+            rest.get(options..).unwrap_or_default()
+        }
+        _ => words,
+    }
 }
 
 /// Words that start a shell command although no program of that name is on `PATH`: builtins and
@@ -549,6 +636,97 @@ mod tests {
         let tmp = project();
         let found = verify_line_problems("cd nowhere && cargo test", tmp.path(), &[]);
         assert_eq!(found, vec!["cd goes to nowhere, which does not exist"]);
+    }
+
+    /// A project with the test file `frame/src/a.test.ts`.
+    fn frame() -> tempfile::TempDir {
+        let tmp = tempfile::TempDir::new().unwrap();
+        fs::create_dir_all(tmp.path().join("frame/src")).unwrap();
+        fs::write(tmp.path().join("frame/src/a.test.ts"), "").unwrap();
+        tmp
+    }
+
+    #[test]
+    fn the_folder_option_of_a_package_runner_is_followed() {
+        let tmp = frame();
+        for line in [
+            "pnpm --dir frame exec vitest run --project component src/a.test.ts",
+            "pnpm -C frame exec vitest run src/a.test.ts",
+            "pnpm --dir=frame exec vitest run src/a.test.ts",
+            "pnpm --config.verify-deps-before-run=false --dir ./frame/ exec vitest run src/a.test.ts",
+            "cmd /c pnpm --dir frame exec vitest run src/a.test.ts",
+            "cmd /d /c \"pnpm --dir frame exec vitest run src/a.test.ts\"",
+            "yarn --cwd frame vitest run src/a.test.ts",
+            "npm --prefix frame run test -- src/a.test.ts",
+            "npm run test --prefix frame -- src/a.test.ts",
+            "uv --directory frame run pytest src/a.test.ts",
+            "uv run --directory frame pytest src/a.test.ts",
+            "cd frame && pnpm --dir src exec vitest run a.test.ts",
+        ] {
+            let found = verify_line_problems(line, tmp.path(), &[]);
+            assert!(found.is_empty(), "{line}: {found:?}");
+        }
+    }
+
+    #[test]
+    fn a_missing_test_file_below_the_folder_option_is_reported_with_its_whole_path() {
+        let tmp = frame();
+        let line = "pnpm --dir frame exec vitest run src/b.test.ts";
+        assert_eq!(
+            verify_line_problems(line, tmp.path(), &[]),
+            vec!["the test file frame/src/b.test.ts does not exist"]
+        );
+        for files in ["frame/src/b.test.ts", "frame/src/"] {
+            let found = verify_line_problems(line, tmp.path(), &[files]);
+            assert!(found.is_empty(), "{files}: {found:?}");
+        }
+        // The same name in another folder is not this file.
+        let found = verify_line_problems(line, tmp.path(), &["src/b.test.ts"]);
+        assert_eq!(found.len(), 1, "{found:?}");
+    }
+
+    #[test]
+    fn words_of_the_started_program_do_not_change_the_folder() {
+        let tmp = frame();
+        for line in [
+            "pnpm exec vitest --dir frame src/a.test.ts",
+            "yarn vitest --cwd frame src/a.test.ts",
+            "npm --prefix frame exec vitest src/a.test.ts",
+            "npm run test -- --prefix frame src/a.test.ts",
+            "uv run --project frame pytest src/a.test.ts",
+        ] {
+            assert_eq!(
+                verify_line_problems(line, tmp.path(), &[]),
+                vec!["the test file src/a.test.ts does not exist"],
+                "{line}"
+            );
+        }
+    }
+
+    #[test]
+    fn the_folder_option_counts_for_one_command_only() {
+        let tmp = frame();
+        let found = verify_line_problems(
+            "pnpm --dir frame exec vitest run src/a.test.ts && vitest run src/a.test.ts",
+            tmp.path(),
+            &[],
+        );
+        assert_eq!(found, vec!["the test file src/a.test.ts does not exist"]);
+    }
+
+    #[test]
+    fn a_command_for_packages_chosen_by_name_is_left_alone() {
+        let tmp = frame();
+        for line in [
+            "pnpm --filter frame exec vitest run src/z.test.ts",
+            "pnpm --filter=frame exec vitest run src/z.test.ts",
+            "pnpm -r exec vitest run src/z.test.ts",
+            "npm run test -w frame -- src/z.test.ts",
+            "npm run test --workspace=frame -- src/z.test.ts",
+        ] {
+            let found = verify_line_problems(line, tmp.path(), &[]);
+            assert!(found.is_empty(), "{line}: {found:?}");
+        }
     }
 
     #[test]

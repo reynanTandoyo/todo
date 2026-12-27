@@ -668,6 +668,13 @@ or with `--json` the task as it is after the change.
     which shell runs the line: PowerShell 7 (`pwsh`), else Windows PowerShell, on Windows, and
     `sh -c` elsewhere, unless `verify_shell` in `todo.toml` names another; and that `todo verify
     <ID>` tries a line at once.
+  From v1.12.2 (GitHub issue 25) the folder option of a package runner counts as the folder of that
+  one command, for the paths on disk and for the task's `files`: `pnpm --dir <folder>` and `-C`,
+  `yarn --cwd`, `npm --prefix` (not for `npm exec`, which stays in the current folder) and
+  `uv --directory`, with the value as the next word or after `=`. Options after the command of `pnpm`
+  and `yarn`, and after `--`, belong to the program that is started. When an option picks packages by
+  name or runs several (`pnpm --filter`, `-F`, `-r`, `-w`; `npm --workspace`, `-w`, `--workspaces`),
+  the folder is not known and no missing test file is reported. A leading `cmd /c` is skipped.
 - **R-CHECK-2 COULD** `check --fix` makes mechanical repairs only — canonical IDs and separators, a
   missing `status: open`, leftover temporary files, an outdated rules block — and reports the rest.
 - **R-CHECK-3 COULD** From v1.12 `check` and `plan` stay short on a list with a long history (GitHub
