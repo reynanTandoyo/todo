@@ -329,6 +329,54 @@ fn check_warns_about_verify_lines_that_cannot_work_without_failing() {
     assert!(!err.contains("T-004: verify"), "{err}");
 }
 
+/// GitHub issue 25: `pnpm --dir frame` runs the command inside `frame`.
+#[test]
+fn check_looks_for_a_test_file_in_the_folder_that_pnpm_runs_in() {
+    let dir = TempDir::new().expect("tempdir");
+    fs::create_dir_all(dir.path().join("frame/src")).expect("frame folder");
+    fs::write(dir.path().join("frame/src/a.test.ts"), "").expect("test file");
+    fs::write(
+        dir.path().join("TODO.md"),
+        "\
+<!-- TEST FIXTURE: invented data, not a real task list -->
+<!-- todo-format: 1 -->
+# Commands in another folder
+
+## Tasks
+
+### T-001 · Its test file is there
+- status: open
+- owner: —
+- priority: P1
+- verify: pnpm --dir frame exec vitest run --project component src/a.test.ts
+
+### T-002 · Creates its test file
+- status: open
+- owner: —
+- priority: P1
+- files: frame/src/b.test.ts
+- verify: pnpm --dir frame exec vitest run --project component src/b.test.ts
+
+### T-003 · Names a test file that is not there
+- status: open
+- owner: —
+- priority: P1
+- verify: pnpm --dir frame exec vitest run --project component src/c.test.ts
+",
+    )
+    .expect("write TODO.md");
+
+    let out = run_in(dir.path(), &["check"]);
+    let err = stderr_text(&out);
+    assert_eq!(out.status.code(), Some(0), "stderr: {err}");
+    assert!(!err.contains("T-001: verify"), "{err}");
+    assert!(!err.contains("T-002: verify"), "{err}");
+    assert!(
+        err.contains("T-003: verify: the test file frame/src/c.test.ts does not exist"),
+        "{err}"
+    );
+}
+
 #[test]
 fn check_warns_about_a_node_script_that_is_not_there_without_failing() {
     let dir = TempDir::new().expect("tempdir");
