@@ -1,5 +1,5 @@
 <!-- todo-format: 3 -->
-<!-- todo-tool: 1.12.0 -->
+<!-- todo-tool: 1.12.1 -->
 # todo — task list
 
 The work plan for building `todo`. What each task must achieve is in
@@ -4183,6 +4183,19 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): files added: src/cli/mod.rs — phase finds unit-test modules only through plain mod lines; cli::report and cli::help::update were declared by a macro and their 12 tests were left out
 - note (2026-12-27, claude-opus): files added: src/cli/ — cargo fmt skips modules that a macro declares, so 40 command files were never formatted; they are now
 - note (2026-12-27, claude-opus): done — 167 units and 1387 tests, as with cargo test; --audit printed no MISSED; a run without changes picks 5 units; a change under src picks all, because every test uses the library or the program
+
+### T-368 · Refresh phase's rules and skill for phase 2.1.0
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-27T14:02+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
+- priority: P2 · difficulty: 1 · type: chore · area: process
+- why: phase 2.1.0 brings phase help tests and new queue rules
+- summary: The agents in this project now follow the newest rules of the delivery tool.
+- files: AGENTS.md, .claude/skills/phase/SKILL.md, .agents/skills/phase/SKILL.md
+- accept: phase agents check passes
+- verify: phase agents check
+- note (2026-12-27, claude-opus): added
 
 ## Questions
 
