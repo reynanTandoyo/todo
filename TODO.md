@@ -4280,7 +4280,7 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - why: GitHub issue 25: a wrong warning about a missing test file hides the real mistakes in a list
 - summary: The check command no longer says that a test file is missing when the command runs in another folder. It also recognises test files that the task itself will create there.
-- files: src/ops/verify_lint.rs, tests/cmd_check.rs, docs/requirements.md, CHANGELOG.md
+- files: src/ops/verify_lint.rs, docs/requirements.md, CHANGELOG.md
 - problem: verify_line_problems changes the folder only for cd. With pnpm --dir frame it looks for src/a.test.ts beside TODO.md, and compares that path with the files of the task, which name frame/src/a.test.ts. So both parts of the issue have this one cause.
 - fix: Read the folder option of the program and use it for the paths of that command only
 - steps:
@@ -4291,10 +4291,28 @@ Each step is now written once for the page, and a chain is drawn when it is open
   5. npm: `--prefix X` before `--`, but Same when the command is `exec` or `x`, which stay in the current folder. `-w`, `--workspace`, `--workspaces` give Unknown.
   6. In verify_line_problems use join_relative(&prefix, X) as the folder of this one segment only; the next segment starts from the folder of the last `cd` again. For Unknown report no missing test file in this segment.
   7. Unit tests in the tests module of the same file, one per rule: the line of the issue with the file on disk; the same with `-C` and `--dir=`; the file missing, reported as frame/src/a.test.ts; the file missing but in `files` of the task (exact, and its folder); the option after `exec` is not read; `cd` plus `--dir`; the segment after it is back in the old folder; `cmd /c`; yarn, uv, npm run and npm exec; `--filter` is left alone.
-  8. In tests/cmd_check.rs add one test that runs `todo check` on the two cases of the issue and one really missing file: only the last one gives a warning.
-  9. docs/requirements.md, R-CHECK-1: after the paragraph about v1.8 add `From v1.12.2 (GitHub issue 25)` with these rules. CHANGELOG.md: a Fixed entry under Unreleased that names issue 25.
-- accept: both lines of issue 25 give no warning in check, add and set; a file that is really missing is still reported, with its full path; the three wrong kinds of warning on open tasks of the real list from the issue are gone
-- verify: cargo test --all-features --lib --test cmd_check
+  8. docs/requirements.md, R-CHECK-1: after the paragraph about v1.8 add `From v1.12.2 (GitHub issue 25)` with these rules. CHANGELOG.md: a Fixed entry under Unreleased that names issue 25.
+- accept: both cases of issue 25 give no warning; a file that is really missing is still reported, with its full path; the wrong warnings on the open tasks of the project that reported the issue are gone
+- verify: cargo test --all-features --lib verify_lint
+- issue: 25
+- reqs: R-CHECK-1
+- note (2026-12-27, claude-opus): added
+
+### T-375 · A test runs check on the two cases of issue 25
+- status: open
+- owner: —
+- priority: P1 · difficulty: 1 · type: test · area: cli
+- why: GitHub issue 25: the command itself must stay quiet, not only the function behind it
+- summary: A test makes sure that the check command stays quiet about test files in another folder and still reports a file that is really missing.
+- depends: T-374
+- files: tests/cmd_check.rs
+- read: src/ops/verify_lint.rs
+- steps:
+  1. In tests/cmd_check.rs, next to the test with app/test/b_test.dart, add one test with three open tasks whose verify is `pnpm --dir frame exec vitest run --project component src/<name>.test.ts`.
+  2. T-001 names a.test.ts, which exists as frame/src/a.test.ts; T-002 names b.test.ts, which only its files name as frame/src/b.test.ts; T-003 names c.test.ts, which is nowhere.
+  3. Run todo check. Exit code 0; standard error has a warning only for T-003, and it names frame/src/c.test.ts.
+- accept: the test fails with todo 1.12.1 and passes with T-374
+- verify: cargo test --all-features --test cmd_check
 - issue: 25
 - reqs: R-CHECK-1
 - note (2026-12-27, claude-opus): added
