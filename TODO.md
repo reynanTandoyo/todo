@@ -4199,6 +4199,54 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): added
 - note (2026-12-27, claude-opus): done — phase agents install and phase skill install of phase 2.1.0; AGENTS.md asks for 2.1.0 or newer
 
+### T-369 · Shorten the deliberate wait in cmd_verify_jobs
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-27T14:29+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
+- priority: P2 · difficulty: 2 · type: chore · area: tests
+- why: phase help tests: files that fit the test selection and run side by side
+- summary: One slow test of the tool no longer holds up the whole test run.
+- files: tests/cmd_verify_jobs.rs
+- accept: jobs_one waits 5 s instead of 20 s and still checks the same results
+- verify: cargo test --all-features --test cmd_verify_jobs
+- note (2026-12-27, claude-opus): added
+
+### T-370 · Share the git helpers of the tests and start git less often
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-27T14:29+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
+- priority: P2 · difficulty: 2 · type: chore · area: tests
+- why: phase help tests: files that fit the test selection and run side by side
+- summary: The tests that work with version control finish sooner.
+- files: tests/
+- accept: no copy of the helpers git, write and commit is left in the nine files; every test still has its own folder
+- verify: cargo test --all-features --test cmd_done_scope
+- note (2026-12-27, claude-opus): added
+
+### T-371 · Split the test files over 500 lines by topic
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: tests
+- why: phase help tests: files that fit the test selection and run side by side
+- summary: Every test file is short enough to read and covers one subject.
+- files: tests/
+- accept: no file in tests/ has more than 500 lines and no test is lost
+- verify: cargo test --all-features --test cmd_verify
+- note (2026-12-27, claude-opus): added
+
+### T-372 · Merge the tiny test files into files on the same topic
+- status: open
+- owner: —
+- priority: P2 · difficulty: 2 · type: chore · area: tests
+- why: phase help tests: files that fit the test selection and run side by side
+- summary: Fewer tiny test programs have to be built for each test run.
+- files: tests/
+- accept: no test is lost
+- verify: cargo test --all-features --test cli_basic
+- note (2026-12-27, claude-opus): added
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).

@@ -27,16 +27,17 @@ fn todo(home: &Path, work: &Path, args: &[&str]) -> Output {
     run_todo(home, work, args, &[("TODO_TEST_NOW", NOW)]).unwrap()
 }
 
-/// A check that writes `<mine>.mark` in its folder, then waits up to 20 seconds for
-/// `<other>.mark` and passes only if it appeared.
-fn waiting_check(mine: &str, other: &str) -> String {
+/// A check that writes `<mine>.mark` in its folder, then waits up to `seconds` for `<other>.mark`
+/// and passes only if it appeared.
+fn waiting_check(mine: &str, other: &str, seconds: u32) -> String {
+    let tries = seconds * 10;
     if cfg!(windows) {
         format!(
-            "Set-Content -Path {mine}.mark -Value ok; $i = 0; while (-not (Test-Path {other}.mark) -and $i -lt 200) {{ Start-Sleep -Milliseconds 100; $i++ }}; if (Test-Path {other}.mark) {{ exit 0 }} else {{ exit 1 }}"
+            "Set-Content -Path {mine}.mark -Value ok; $i = 0; while (-not (Test-Path {other}.mark) -and $i -lt {tries}) {{ Start-Sleep -Milliseconds 100; $i++ }}; if (Test-Path {other}.mark) {{ exit 0 }} else {{ exit 1 }}"
         )
     } else {
         format!(
-            "echo ok > {mine}.mark; i=0; while [ ! -f {other}.mark ] && [ $i -lt 200 ]; do sleep 0.1; i=$((i+1)); done; [ -f {other}.mark ]"
+            "echo ok > {mine}.mark; i=0; while [ ! -f {other}.mark ] && [ $i -lt {tries} ]; do sleep 0.1; i=$((i+1)); done; [ -f {other}.mark ]"
         )
     }
 }
@@ -92,18 +93,18 @@ fn done_task(id: &str, verify: &str) -> String {
     )
 }
 
-/// T-001 with check A and T-002 with check B: each waits for the other's marker file.
-fn two_waiting_tasks() -> String {
+/// T-001 with check A and T-002 with check B: each waits up to `seconds` for the other's marker file.
+fn two_waiting_tasks(seconds: u32) -> String {
     file(&[
-        done_task("T-001", &waiting_check("a", "b")),
-        done_task("T-002", &waiting_check("b", "a")),
+        done_task("T-001", &waiting_check("a", "b", seconds)),
+        done_task("T-002", &waiting_check("b", "a", seconds)),
     ])
 }
 
 #[test]
 fn two_jobs_run_two_commands_at_once() {
     let tmp = TempDir::new().unwrap();
-    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks());
+    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks(20));
     write_toml(&work, WAVE_TOML);
 
     let out = todo(
@@ -125,7 +126,7 @@ fn two_jobs_run_two_commands_at_once() {
 #[test]
 fn verify_jobs_in_todo_toml_runs_commands_at_once() {
     let tmp = TempDir::new().unwrap();
-    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks());
+    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks(20));
     write_toml(&work, &format!("{WAVE_TOML}verify_jobs = 2\n"));
 
     let out = todo(&home, &work, &["verify", "--wave", "--agent", "planner"]);
@@ -143,11 +144,12 @@ fn verify_jobs_in_todo_toml_runs_commands_at_once() {
 #[test]
 fn jobs_one_runs_one_after_another() {
     let tmp = TempDir::new().unwrap();
-    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks());
+    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks(5));
     write_toml(&work, WAVE_TOML);
 
     // A runs first and waits for B, which has not started yet, so A fails and is given back. B
-    // then finds A's marker file and passes.
+    // then finds A's marker file and passes. A always waits its whole time here, so the time is
+    // short, but long enough for B to start if both ran at once.
     let out = todo(
         &home,
         &work,
@@ -170,7 +172,7 @@ fn jobs_one_runs_one_after_another() {
 #[test]
 fn jobs_zero_is_a_usage_error() {
     let tmp = TempDir::new().unwrap();
-    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks());
+    let (home, work, todo_file) = setup_proj(&tmp, &two_waiting_tasks(20));
     write_toml(&work, WAVE_TOML);
     let before = read_text(&todo_file);
 
