@@ -4275,8 +4275,8 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): done — phase skill install and phase agents install of phase 2.3.0; two comments in phase.toml corrected and accepted; AGENTS.md asks for 2.3.0 or newer
 
 ### T-374 · check follows the folder option of pnpm, npm, yarn and uv in a verify line
-- status: open
-- owner: —
+- status: done
+- owner: claude-opus
 - priority: P1 · difficulty: 1 · type: bug · area: cli
 - why: GitHub issue 25: a wrong warning about a missing test file hides the real mistakes in a list
 - summary: The check command no longer says that a test file is missing when the command runs in another folder. It also recognises test files that the task itself will create there.
@@ -4294,13 +4294,17 @@ Each step is now written once for the page, and a chain is drawn when it is open
   8. docs/requirements.md, R-CHECK-1: after the paragraph about v1.8 add `From v1.12.2 (GitHub issue 25)` with these rules. CHANGELOG.md: a Fixed entry under Unreleased that names issue 25.
 - accept: both cases of issue 25 give no warning; a file that is really missing is still reported, with its full path; the wrong warnings on the open tasks of the project that reported the issue are gone
 - verify: cargo test --all-features --lib verify_lint
+- verified: 2026-12-27
+- commit: 1238590
 - issue: 25
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — check, add and set look for test files in the folder where the command runs; the wrong warnings on the reporting project are gone
 
 ### T-375 · A test runs check on the two cases of issue 25
-- status: open
-- owner: —
+- status: done
+- owner: claude-opus
 - priority: P1 · difficulty: 1 · type: test · area: cli
 - why: GitHub issue 25: the command itself must stay quiet, not only the function behind it
 - summary: A test makes sure that the check command stays quiet about test files in another folder and still reports a file that is really missing.
@@ -4313,9 +4317,13 @@ Each step is now written once for the page, and a chain is drawn when it is open
   3. Run todo check. Exit code 0; standard error has a warning only for T-003, and it names frame/src/c.test.ts.
 - accept: the test fails with todo 1.12.1 and passes with T-374
 - verify: cargo test --all-features --test cmd_check
+- verified: 2026-12-27
+- commit: b5388e5
 - issue: 25
 - reqs: R-CHECK-1
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — the new test covers a test file that exists, one the task creates and one that is really missing; 1.12.1 gives the two wrong warnings
 
 ## Questions
 
