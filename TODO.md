@@ -4230,21 +4230,25 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): done — tests/support/git.rs; .git is made once per content and copied; 9 copies of 3 helpers removed; git starts in the 14 files down by about 14 percent
 
 ### T-371 · Split the test files over 500 lines by topic
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-27T14:33+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P2 · difficulty: 2 · type: chore · area: tests
 - why: phase help tests: files that fit the test selection and run side by side
 - summary: Every test file is short enough to read and covers one subject.
 - files: tests/
 - accept: no file in tests/ has more than 500 lines and no test is lost
 - verify: cargo test --all-features --test cmd_verify
+- verified: 2026-12-27
+- commit: f0de209
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — 24 files split into 50, helpers in tests/support/; all test bodies unchanged except one comment; the 50 files pass
 
 ### T-372 · Merge the tiny test files into files on the same topic
-- status: open
-- owner: —
+- status: claimed
+- owner: claude-opus
+- claimed: 2026-12-27T14:37+01:00
+- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P2 · difficulty: 2 · type: chore · area: tests
 - why: phase help tests: files that fit the test selection and run side by side
 - summary: Fewer tiny test programs have to be built for each test run.
