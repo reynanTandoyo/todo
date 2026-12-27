@@ -4,15 +4,18 @@
 //! command. Every fixture is invented and written into a temporary folder with its own git repository.
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Output;
 
 use serde_json::json;
 use tempfile::TempDir;
 
 use common::{parse_json, read_text, run_todo, setup_proj};
+use git_support::{commit, first_commit, git, init, write};
 
 const MARKER: &str = "<!-- TEST FIXTURE: invented data, not a real task list -->";
 
@@ -21,48 +24,6 @@ const NOW: &str = "2026-11-15T14:30:00+01:00";
 
 /// The format line of the fixtures: format 3, the current one (`docs/format.md` §18).
 const FORMAT_LINE: &str = "<!-- todo-format: 3 -->";
-
-/// Runs git in `dir` as an invented author, with the developer's configuration out of the way.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = common::git_command()
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", dir.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Writes `text` to `dir/rel`, making the folders it needs.
-fn write(dir: &Path, rel: &str, text: &str) {
-    let path = dir.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create folder");
-    }
-    fs::write(path, text).expect("write file");
-}
-
-/// Stages `paths` and commits them with `message`.
-fn commit(dir: &Path, paths: &[&str], message: &str) {
-    let mut add = vec!["add", "--"];
-    add.extend_from_slice(paths);
-    git(dir, &add);
-    git(dir, &["commit", "-q", "-m", message]);
-}
 
 struct Proj {
     _tmp: TempDir,
@@ -74,8 +35,7 @@ struct Proj {
 /// Makes the project folder a repository whose first commit holds TODO.md and `src/a.rs`.
 fn repo_with_first_commit(p: &Proj) {
     write(&p.work, "src/a.rs", "pub fn a() {}\n");
-    git(&p.work, &["init", "-q"]);
-    commit(&p.work, &["TODO.md", "src/a.rs"], "T-001: start");
+    first_commit(&p.work, &["TODO.md", "src/a.rs"], "T-001: start");
 }
 
 /// A TODO.md with T-001, which names `files` when given, and T-002, which names none.
@@ -278,7 +238,7 @@ fn apply_done_records_several_commits() {
 #[test]
 fn apply_done_checks_the_files_of_every_commit() {
     let p = two_tasks(Some("src/"));
-    git(&p.work, &["init", "-q"]);
+    init(&p.work);
     write(&p.work, "notes.txt", "outside the files\n");
     commit(&p.work, &["TODO.md", "notes.txt"], "T-001: outside first");
     write(&p.work, "src/a.rs", "pub fn a() {}\n");

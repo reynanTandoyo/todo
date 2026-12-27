@@ -2,6 +2,8 @@
 //! the retry (R-VERIFY-2, R-VERIFY-5, R-WRITE-21; GitHub issue 4).
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -12,6 +14,7 @@ use tempfile::TempDir;
 use common::{
     FIXTURE_MARKER, git, parse_json, read_text, run_todo, setup_proj, stderr_text, stdout_text,
 };
+use git_support::init;
 
 const NOW: &str = "2026-11-15T12:00:00+01:00";
 
@@ -37,7 +40,7 @@ fn project(tmp: &TempDir, verify: &str) -> (PathBuf, PathBuf, PathBuf, String) {
             "{FIXTURE_MARKER}<!-- todo-format: 3 -->\n## Queue\n\n### T-001 · Fix the thing\n- status: open\n"
         ),
     );
-    git(&work, &["init", "-q"]);
+    init(&work);
     for rel in ["src/a.rs", "src/other.rs"] {
         let path = work.join(rel);
         fs::create_dir_all(path.parent().unwrap()).unwrap();

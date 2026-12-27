@@ -2,6 +2,8 @@
 //! mapped through `.mailmap`, plus `reopen`, `list --by` and the `check` warning.
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -9,6 +11,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use common::{read_text, run_todo, setup_proj, stderr_text, stdout_text};
+use git_support::init;
 
 const NOW: &str = "2026-11-15T14:30:00+01:00";
 
@@ -74,7 +77,7 @@ fn proj() -> Proj {
 
 /// Makes `work` a repository with `.mailmap` and two commits by two identities; returns the hashes.
 fn repo_with_two_authors(p: &Proj) -> (String, String) {
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     fs::write(p.work.join(".mailmap"), MAILMAP).unwrap();
     git_as(&p.work, None, &["add", "."]);
     let first = Some(("Ada L", "ada@work.invalid"));
@@ -119,7 +122,7 @@ fn done_with_commit_records_mailmap_name_of_either_identity() {
 #[test]
 fn done_without_commit_uses_configured_identity_through_mailmap() {
     let p = proj();
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     fs::write(p.work.join(".mailmap"), MAILMAP).unwrap();
     git_as(&p.work, None, &["config", "user.name", "Ada L"]);
     git_as(&p.work, None, &["config", "user.email", "ada@work.invalid"]);
@@ -133,7 +136,7 @@ fn done_without_commit_uses_configured_identity_through_mailmap() {
 #[test]
 fn done_without_commit_and_unmapped_identity_uses_configured_name() {
     let p = proj();
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     git_as(&p.work, None, &["config", "user.name", "Grace H"]);
     git_as(
         &p.work,
@@ -158,7 +161,7 @@ fn done_without_repo_or_name_leaves_by_out_without_error() {
     assert!(!read_text(&p.todo).contains("- by:"));
 
     // A repository without `user.name`.
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     let _ = fs::remove_file(p.home.join("gitconfig-none"));
     ok(&todo(&p, &["done", "T-002", "--agent", "bot"]));
     assert!(!read_text(&p.todo).contains("- by:"));
@@ -167,7 +170,7 @@ fn done_without_repo_or_name_leaves_by_out_without_error() {
 #[test]
 fn done_replaces_existing_by_and_reopen_removes_it() {
     let p = proj();
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     git_as(&p.work, None, &["config", "user.name", "Ada Lovelace"]);
     git_as(&p.work, None, &["config", "user.email", "ada@example.org"]);
 
@@ -221,7 +224,7 @@ fn apply_done_records_by_from_commit_and_from_config() {
 #[test]
 fn list_by_filters_ignoring_case_and_implies_status_all() {
     let p = proj();
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     git_as(&p.work, None, &["config", "user.name", "Ada Lovelace"]);
     git_as(&p.work, None, &["config", "user.email", "ada@example.org"]);
     ok(&todo(&p, &["done", "T-001", "--agent", "bot"]));
@@ -242,7 +245,7 @@ fn list_by_filters_ignoring_case_and_implies_status_all() {
 #[test]
 fn check_warns_about_by_names_missing_from_mailmap_without_failing() {
     let p = proj();
-    git_as(&p.work, None, &["init", "-q"]);
+    init(&p.work);
     git_as(&p.work, None, &["config", "user.name", "Grace H"]);
     git_as(
         &p.work,

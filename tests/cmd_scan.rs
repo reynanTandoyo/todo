@@ -1,6 +1,8 @@
 //! Tests for `todo scan` and `todo scan --add` (I-11).
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::Path;
@@ -9,6 +11,7 @@ use std::process::Output;
 use common::{
     clean_todo_command, git, parse_json, read_todo, stderr_text, stdout_text, write_todo,
 };
+use git_support::init;
 use tempfile::TempDir;
 
 const TODO_HEAD: &str = "<!-- todo-format: 1 -->\n\n## Now\n\n### T-001 · Existing thing\n- status: open\n- owner: —\n- priority: P2\n";
@@ -330,7 +333,7 @@ fn scan_section_and_priority_need_add() {
 fn scan_uses_git_ls_files_when_git_is_available() {
     let tmp = TempDir::new().unwrap();
     let (home, work) = project(&tmp, TODO_HEAD);
-    git(&work, &["init", "-q"]);
+    init(&work);
     write_file(&work, ".gitignore", "ignored.rs\n");
     write_file(&work, "tracked.rs", "// TODO: tracked one\n");
     write_file(&work, "ignored.rs", "// TODO: ignored one\n");
@@ -352,7 +355,7 @@ fn scan_uses_git_ls_files_when_git_is_available() {
 fn scan_in_a_git_repo_covers_only_the_folder_holding_todo_md() {
     let tmp = TempDir::new().unwrap();
     let (home, work) = project(&tmp, TODO_HEAD);
-    git(&work, &["init", "-q"]);
+    init(&work);
     write_file(&work, "top.rs", "// TODO: outside the task folder\n");
     let sub = work.join("sub");
     fs::create_dir_all(&sub).expect("create sub");

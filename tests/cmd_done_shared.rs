@@ -4,6 +4,8 @@
 //! (TEST-4 and the fixture marker of AGENTS.md "Test rules"), and each test runs in a temporary folder.
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -13,6 +15,7 @@ use serde_json::json;
 use tempfile::TempDir;
 
 use common::{parse_json, read_text, run_todo, setup_proj, stderr_text};
+use git_support::{commit, first_commit, git, write};
 
 const MARKER: &str = "<!-- TEST FIXTURE: invented data, not a real task list -->";
 
@@ -75,52 +78,9 @@ fn project(owners: [&str; 3], verify: [Option<&str>; 3]) -> Proj {
     }
 }
 
-/// Runs git in `dir` as an invented author, with the developer's configuration out of the way.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = common::git_command()
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", dir.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Writes `text` to `dir/rel`, making the folders it needs.
-fn write(dir: &Path, rel: &str, text: &str) {
-    let path = dir.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create folder");
-    }
-    fs::write(path, text).expect("write file");
-}
-
-/// Stages `paths` and commits them with `message`.
-fn commit(dir: &Path, paths: &[&str], message: &str) {
-    let mut add = vec!["add", "--"];
-    add.extend_from_slice(paths);
-    git(dir, &add);
-    git(dir, &["commit", "-q", "-m", message]);
-}
-
 /// Makes the project folder a repository whose first commit holds TODO.md and nothing else.
 fn repo(p: &Proj) {
-    git(&p.work, &["init", "-q"]);
-    commit(&p.work, &["TODO.md"], "start");
+    first_commit(&p.work, &["TODO.md"], "start");
 }
 
 /// Writes each of `paths` with a line of text and commits them together, with `subject` as message.

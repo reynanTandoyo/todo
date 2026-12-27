@@ -1,4 +1,6 @@
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::Path;
@@ -6,6 +8,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use common::{git, parse_json, read_todo, run_in, stdout_text};
+use git_support::init;
 
 const HEAD: &str = "\
 <!-- TEST FIXTURE: invented data, not a real task list -->
@@ -16,7 +19,7 @@ const HEAD: &str = "\
 ";
 
 fn init_repo(dir: &Path) {
-    git(dir, &["init", "-q"]);
+    init(dir);
 }
 
 fn commit(dir: &Path, subject: &str) -> String {

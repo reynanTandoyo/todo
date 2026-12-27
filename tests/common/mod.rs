@@ -285,10 +285,12 @@ pub fn copy_clean_fixture(dir: &Path) {
 }
 
 /// Runs `git` with `args` in `dir`, panicking on failure, and returns trimmed stdout.
-/// Sets a fixed author and committer so commits work without a global identity.
+/// Sets a fixed author and committer so commits work without a global identity, and a commit starts
+/// no automatic clean-up.
 pub fn git(dir: &Path, args: &[&str]) -> String {
     let out = git_command()
         .current_dir(dir)
+        .args(["-c", "maintenance.auto=false"])
         .args(args)
         .env("GIT_AUTHOR_NAME", "Test")
         .env("GIT_AUTHOR_EMAIL", "test@example.invalid")

@@ -4,6 +4,8 @@
 //! and written into a temporary folder with its own git repository.
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -11,6 +13,7 @@ use std::path::{Path, PathBuf};
 use tempfile::TempDir;
 
 use common::FIXTURE_MARKER;
+use git_support::{commit, first_commit, git, init, write};
 use todo::error::ErrorCode;
 use todo::ops::commit_files::{
     Uncommitted, resolve_commits, scope_of_commits, uncommitted_files, worktree_differences,
@@ -21,55 +24,12 @@ use todo::ops::scope::CommitScope;
 /// The files that the commit check always allows (`TODO.md`, as `done` passes them).
 const ALLOWED: &[&str] = &["TODO.md"];
 
-/// Runs git in `dir` as an invented author, with the developer's configuration out of the way.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = common::git_command()
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", dir.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Writes `text` to `dir/rel`, making the folders it needs.
-fn write(dir: &Path, rel: &str, text: &str) {
-    let path = dir.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create folder");
-    }
-    fs::write(path, text).expect("write file");
-}
-
-/// Stages `paths` and commits them with `message`.
-fn commit(dir: &Path, paths: &[&str], message: &str) {
-    let mut add = vec!["add", "--"];
-    add.extend_from_slice(paths);
-    git(dir, &add);
-    git(dir, &["commit", "-q", "-m", message]);
-}
-
 /// A folder that is a repository whose first commit holds TODO.md and `src/a.rs`.
 fn repo() -> TempDir {
     let tmp = TempDir::new().expect("tempdir");
     write(tmp.path(), "TODO.md", &format!("{FIXTURE_MARKER}\n"));
     write(tmp.path(), "src/a.rs", "pub fn a() {}\n");
-    git(tmp.path(), &["init", "-q"]);
-    commit(tmp.path(), &["TODO.md", "src/a.rs"], "T-001: start");
+    first_commit(tmp.path(), &["TODO.md", "src/a.rs"], "T-001: start");
     tmp
 }
 
@@ -147,7 +107,7 @@ fn nested_repo() -> (TempDir, PathBuf) {
     write(&proj, "TODO.md", &format!("{FIXTURE_MARKER}\n"));
     write(&proj, "src/a.rs", "pub fn a() {}\n");
     write(tmp.path(), "other/x.txt", "outside the folder\n");
-    git(tmp.path(), &["init", "-q"]);
+    init(tmp.path());
     commit(
         tmp.path(),
         &["proj/TODO.md", "proj/src/a.rs", "other/x.txt"],
@@ -255,7 +215,7 @@ fn todo_md_and_always_in_scope_files_are_left_out() {
     write(tmp.path(), "TODO.md", &format!("{FIXTURE_MARKER}\n"));
     write(tmp.path(), "DOSSIER/a.md", "a decision\n");
     write(tmp.path(), "src/a.rs", "pub fn a() {}\n");
-    git(tmp.path(), &["init", "-q"]);
+    init(tmp.path());
     commit(
         tmp.path(),
         &["TODO.md", "DOSSIER/a.md", "src/a.rs"],

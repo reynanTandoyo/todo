@@ -7,6 +7,8 @@
 #![allow(clippy::expect_used, clippy::panic, clippy::unwrap_used)]
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File, OpenOptions};
@@ -15,7 +17,8 @@ use std::process::Command;
 
 use tempfile::TempDir;
 
-use common::{git_command, parse_json, stderr_text, todo_bin};
+use common::{parse_json, stderr_text, todo_bin};
+use git_support::{commit, first_commit};
 
 /// `docs/json.md`, read from this repository.
 fn json_doc() -> String {
@@ -622,37 +625,11 @@ fn hold_write_lock(work: &Path) -> File {
     file
 }
 
-/// Runs `git args` in `work` with a fixed author and no global config, and fails the test when git fails.
-fn run_git(work: &Path, args: &[&str]) {
-    let out = git_command()
-        .current_dir(work)
-        .env("GIT_CONFIG_GLOBAL", work.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-}
-
 /// Makes `work` a git repository whose only commit, `T-001: start`, holds TODO.md and `src/a.rs`.
 fn start_repo(work: &Path) {
     fs::create_dir_all(work.join("src")).expect("create src");
     fs::write(work.join("src/a.rs"), "pub fn a() {}\n").expect("write src/a.rs");
-    run_git(work, &["init", "-q"]);
-    run_git(work, &["add", "--", "TODO.md", "src/a.rs"]);
-    run_git(work, &["commit", "-q", "-m", "T-001: start"]);
+    first_commit(work, &["TODO.md", "src/a.rs"], "T-001: start");
 }
 
 /// Makes `work` a git repository whose first commit holds TODO.md and `src/a.rs`, and whose second
@@ -660,8 +637,7 @@ fn start_repo(work: &Path) {
 fn commit_outside_files(work: &Path) {
     start_repo(work);
     fs::write(work.join("other.txt"), "outside the task\n").expect("write other.txt");
-    run_git(work, &["add", "--", "other.txt"]);
-    run_git(work, &["commit", "-q", "-m", "T-001: outside"]);
+    commit(work, &["other.txt"], "T-001: outside");
 }
 
 /// Makes `work` a git repository whose commit holds `src/a.rs`, then changes `src/a.rs` without a

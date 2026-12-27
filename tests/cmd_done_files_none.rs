@@ -2,10 +2,13 @@
 //! GitHub issue 8).
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use tempfile::TempDir;
 
-use common::{FIXTURE_MARKER, git, run_todo, setup_proj, stderr_text};
+use common::{FIXTURE_MARKER, run_todo, setup_proj, stderr_text};
+use git_support::init;
 
 const NOW: &str = "2026-11-15T14:30:00+01:00";
 
@@ -17,7 +20,7 @@ fn body(files: &str) -> String {
 
 fn done(tmp: &TempDir, files: &str) -> std::process::Output {
     let (home, work, _) = setup_proj(tmp, &body(files));
-    git(&work, &["init", "-q"]);
+    init(&work);
     run_todo(
         &home,
         &work,

@@ -6,15 +6,18 @@
 //! folder: with its own git repository.
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Output;
 
 use serde_json::Value;
 use tempfile::TempDir;
 
 use common::{parse_json, read_text, run_todo, setup_proj, stderr_text, stdout_text, write_toml};
+use git_support::{commit, first_commit, write};
 
 const MARKER: &str = "<!-- TEST FIXTURE: invented data, not a real task list -->";
 
@@ -44,48 +47,6 @@ fn done_body() -> String {
     )
 }
 
-/// Runs git in `dir` as an invented author, with the developer's configuration out of the way.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = common::git_command()
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", dir.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Writes `text` to `dir/rel`, making the folders it needs.
-fn write(dir: &Path, rel: &str, text: &str) {
-    let path = dir.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create folder");
-    }
-    fs::write(path, text).expect("write file");
-}
-
-/// Stages `paths` and commits them with `message`.
-fn commit(dir: &Path, paths: &[&str], message: &str) {
-    let mut add = vec!["add", "--"];
-    add.extend_from_slice(paths);
-    git(dir, &add);
-    git(dir, &["commit", "-q", "-m", message]);
-}
-
 struct Proj {
     _tmp: TempDir,
     home: PathBuf,
@@ -113,8 +74,7 @@ fn project(difficulty: &str, files: Option<&str>) -> Proj {
 /// Makes the project folder a repository whose first commit holds TODO.md and `src/a.rs`.
 fn repo_with_first_commit(p: &Proj) {
     write(&p.work, "src/a.rs", "pub fn a() {}\n");
-    git(&p.work, &["init", "-q"]);
-    commit(&p.work, &["TODO.md", "src/a.rs"], "T-001: start");
+    first_commit(&p.work, &["TODO.md", "src/a.rs"], "T-001: start");
 }
 
 /// Changes `src/a.rs`, the file of T-001, so that a commit has work in it.

@@ -1,6 +1,8 @@
 //! CLI tests for `todo set --commit`: correcting the commit of a done task (R-WRITE-4, R-SCOPE-2).
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
 use std::path::Path;
@@ -8,6 +10,7 @@ use std::path::Path;
 use tempfile::TempDir;
 
 use common::{FIXTURE_MARKER, git, read_text, run_todo, setup_proj, stderr_text};
+use git_support::init;
 
 const NOW: &str = "2026-11-15T14:30:00+01:00";
 
@@ -52,7 +55,7 @@ fn set_commit(home: &Path, work: &Path, value: &str, force: bool) -> std::proces
 fn set_commit_replaces_the_commit_after_the_checks_of_done() {
     let tmp = TempDir::new().unwrap();
     let (home, work, todo_file) = setup_proj(&tmp, &body("done"));
-    git(&work, &["init", "-q"]);
+    init(&work);
     write(&work, "src/a.rs");
     commit_all(&work, "T-001: the real work");
     let real = git(&work, &["rev-parse", "HEAD"]);
@@ -89,7 +92,7 @@ fn set_commit_replaces_the_commit_after_the_checks_of_done() {
 fn set_commit_is_for_done_tasks_only() {
     let tmp = TempDir::new().unwrap();
     let (home, work, todo_file) = setup_proj(&tmp, &body("claimed"));
-    git(&work, &["init", "-q"]);
+    init(&work);
     write(&work, "src/a.rs");
     commit_all(&work, "T-001: work");
     let before = read_text(&todo_file);
@@ -108,7 +111,7 @@ fn set_commit_is_for_done_tasks_only() {
 fn set_commit_records_several_commits() {
     let tmp = TempDir::new().unwrap();
     let (home, work, todo_file) = setup_proj(&tmp, &body("done"));
-    git(&work, &["init", "-q"]);
+    init(&work);
     write(&work, "src/a.rs");
     commit_all(&work, "T-001: the first part");
     let first = git(&work, &["rev-parse", "HEAD"]);
@@ -140,7 +143,7 @@ fn set_commit_records_several_commits() {
 fn set_commit_checks_the_files_of_every_commit() {
     let tmp = TempDir::new().unwrap();
     let (home, work, todo_file) = setup_proj(&tmp, &body("done"));
-    git(&work, &["init", "-q"]);
+    init(&work);
     // The first commit changes a file outside the task's files; the second one is inside them.
     write(&work, "src/other.rs");
     commit_all(&work, "T-001: a file outside the task");

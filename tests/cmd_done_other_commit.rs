@@ -1,14 +1,17 @@
 //! CLI tests that done --commit HEAD refuses the commit of another task (R-SCOPE-7). Every fixture is invented (TEST-4).
 
 mod common;
+#[path = "support/git.rs"]
+mod git_support;
 
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::Output;
 
 use tempfile::TempDir;
 
 use common::{parse_json, read_text, run_todo, setup_proj};
+use git_support::{commit, first_commit, git, write};
 
 const MARKER: &str = "<!-- TEST FIXTURE: invented data, not a real task list -->";
 
@@ -17,48 +20,6 @@ const NOW: &str = "2026-11-15T14:30:00+01:00";
 
 /// The format line of the fixtures: format 3, the current one (`docs/format.md` §18).
 const FORMAT_LINE: &str = "<!-- todo-format: 3 -->";
-
-/// Runs git in `dir` as an invented author, with the developer's configuration out of the way.
-fn git(dir: &Path, args: &[&str]) -> String {
-    let out = common::git_command()
-        .current_dir(dir)
-        .env("GIT_CONFIG_GLOBAL", dir.join("no-such-gitconfig"))
-        .env("GIT_CONFIG_NOSYSTEM", "1")
-        .args([
-            "-c",
-            "user.name=Test User",
-            "-c",
-            "user.email=test@example.invalid",
-            "-c",
-            "commit.gpgsign=false",
-        ])
-        .args(args)
-        .output()
-        .expect("run git");
-    assert!(
-        out.status.success(),
-        "git {args:?} failed: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    String::from_utf8_lossy(&out.stdout).trim().to_string()
-}
-
-/// Writes `text` to `dir/rel`, making the folders it needs.
-fn write(dir: &Path, rel: &str, text: &str) {
-    let path = dir.join(rel);
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).expect("create folder");
-    }
-    fs::write(path, text).expect("write file");
-}
-
-/// Stages `paths` and commits them with `message`.
-fn commit(dir: &Path, paths: &[&str], message: &str) {
-    let mut add = vec!["add", "--"];
-    add.extend_from_slice(paths);
-    git(dir, &add);
-    git(dir, &["commit", "-q", "-m", message]);
-}
 
 /// The TODO.md of the tests: the open tasks T-001 and T-002 at level 2 without files, and the
 /// milestone T-010 with a goal and no task below it.
@@ -93,8 +54,7 @@ fn project() -> Proj {
 
 /// Makes the project folder a repository whose first commit, `Start`, holds TODO.md.
 fn repo_with_start(p: &Proj) {
-    git(&p.work, &["init", "-q"]);
-    commit(&p.work, &["TODO.md"], "Start");
+    first_commit(&p.work, &["TODO.md"], "Start");
 }
 
 /// A project whose commits are `Start`, `T-001: first work` (src/a.rs) and, as HEAD,
