@@ -4185,17 +4185,19 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): done — 167 units and 1387 tests, as with cargo test; --audit printed no MISSED; a run without changes picks 5 units; a change under src picks all, because every test uses the library or the program
 
 ### T-368 · Refresh phase's rules and skill for phase 2.1.0
-- status: claimed
+- status: done
 - owner: claude-opus
-- claimed: 2026-12-27T14:02+01:00
-- session: 28a2f2e0-465a-4b0b-82c0-948e0db0e352
 - priority: P2 · difficulty: 1 · type: chore · area: process
 - why: phase 2.1.0 brings phase help tests and new queue rules
 - summary: The agents in this project now follow the newest rules of the delivery tool.
 - files: AGENTS.md, .claude/skills/phase/SKILL.md, .agents/skills/phase/SKILL.md
 - accept: phase agents check passes
 - verify: phase agents check
+- verified: 2026-12-27
+- commit: 3329949
+- by: Reynan Henry Tandoyo
 - note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — phase agents install and phase skill install of phase 2.1.0; AGENTS.md asks for 2.1.0 or newer
 
 ## Questions
 
