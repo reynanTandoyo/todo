@@ -52,7 +52,8 @@ land_check_cmd = "cargo check --all-targets --all-features"
 rust_args = ["--all-features"]
 
 # Test stages for `phase run test` (DEC-064): the quick checks, in this order, before test_cmd. The
-# first one that fails stops the run. A change needs the owner's accept.
+# first one that fails stops the run. After a change, run
+# `phase config accept --reason "<why>"` between cycles and tell the owner what changed.
 [[test_stages]]
 name = "fmt"
 cmd = "cargo fmt --all -- --check"
@@ -73,7 +74,8 @@ cmd = "cargo clippy --target x86_64-unknown-linux-gnu --all-targets --all-featur
 enforce = true
 
 # Only to use other models in this repository: list every worker of the level.
-# It replaces the built-in list of that level. The owner accepts the change.
+# It replaces the built-in list of that level. After a change, run
+# `phase config accept --reason "<why>"` between cycles and tell the owner what changed.
 # [[agents.levels.2]]
 # runner = "claude"
 # model = "<model id>"
