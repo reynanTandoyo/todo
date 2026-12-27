@@ -5,81 +5,17 @@
 //! never read or written. The project folders and their `TODO.md` files are invented.
 
 mod common;
+#[path = "support/project.rs"]
+mod project_support;
 
-use std::fs::{self, OpenOptions};
-use std::path::{Path, PathBuf};
-use std::process::{Child, Output, Stdio};
-
-use serde_json::Value;
+use common::{parse_json, stderr_text, stdout_text};
+use project_support::{
+    assert_json_error, assert_json_error_free, names_in, project_body, project_folder,
+    read_register_json, register_in, run_project,
+};
+use std::fs::{self};
+use std::path::Path;
 use tempfile::TempDir;
-
-use common::{FIXTURE_MARKER, clean_todo_command, parse_json, stderr_text, stdout_text};
-
-/// The invented `TODO.md` that every project folder of these tests holds.
-fn project_body() -> String {
-    format!(
-        "{FIXTURE_MARKER}\n<!-- todo-format: 2 -->\n<!-- todo-tool: 0.6.0 -->\n# Fixture\n\n## Tasks\n\n### T-001 · First task\n- status: open\n- owner: —\n- priority: P1\n"
-    )
-}
-
-/// Creates `<base>/<name>` with a `TODO.md` in it and returns the folder.
-fn project_folder(base: &Path, name: &str) -> PathBuf {
-    let dir = base.join(name);
-    fs::create_dir_all(&dir).expect("create project folder");
-    fs::write(dir.join("TODO.md"), project_body()).expect("write TODO.md");
-    dir
-}
-
-/// The register file of a test: `<tmp>/register/projects.json`. Its folder does not exist yet.
-fn register_in(tmp: &TempDir) -> PathBuf {
-    tmp.path().join("register").join("projects.json")
-}
-
-/// A `todo` command in `dir` with `TODO_REGISTER` set to `register`.
-fn todo_command(home: &Path, dir: &Path, register: &Path) -> std::process::Command {
-    let mut cmd = clean_todo_command(home, dir);
-    cmd.env("TODO_REGISTER", register);
-    cmd
-}
-
-/// Runs `todo args` in `dir` against `register`.
-fn run_project(home: &Path, dir: &Path, register: &Path, args: &[&str]) -> Output {
-    todo_command(home, dir, register)
-        .args(args)
-        .output()
-        .expect("run todo")
-}
-
-/// Parses the register file on disk.
-fn read_register_json(register: &Path) -> Value {
-    let text = fs::read_to_string(register).expect("read register");
-    serde_json::from_str(&text).expect("register is JSON")
-}
-
-/// The project names in the register file, in order.
-fn names_in(register: &Path) -> Vec<String> {
-    read_register_json(register)["projects"]
-        .as_array()
-        .expect("projects array")
-        .iter()
-        .map(|p| p["name"].as_str().expect("name").to_owned())
-        .collect()
-}
-
-/// Asserts that `output` failed with `code` and exit status `exit`, and returns its JSON error.
-fn assert_json_error(output: &Output, code: &str, exit: i32) -> Value {
-    assert_eq!(
-        output.status.code(),
-        Some(exit),
-        "stdout: {}\nstderr: {}",
-        stdout_text(output),
-        stderr_text(output)
-    );
-    let json = parse_json(&output.stdout);
-    assert_eq!(json["ok"], false, "{json}");
-    assert_eq!(json["error"]["code"], code, "{json}");
-    json
-}
 
 #[test]
 fn add_registers_the_folder_of_the_current_folder_by_default() {
@@ -166,17 +102,6 @@ fn add_searches_up_from_a_subfolder_and_stops_at_the_repository_root() {
     let out = run_project(&home, &bare_sub, &register, &["--json", "project", "add"]);
     assert_json_error(&out, "NO_FILE", 4);
     assert_eq!(names_in(&register), vec!["repo".to_owned()]);
-}
-
-/// Asserts that `output` failed with exit status `exit`, without looking at its JSON.
-fn assert_json_error_free(output: &Output, exit: i32) {
-    assert_eq!(
-        output.status.code(),
-        Some(exit),
-        "stdout: {}\nstderr: {}",
-        stdout_text(output),
-        stderr_text(output)
-    );
 }
 
 #[test]
@@ -393,131 +318,5 @@ fn list_shows_each_project_and_an_empty_register_says_so() {
         assert!(project["name"].is_string());
         assert!(project["path"].is_string());
         assert!(project["added"].is_string());
-    }
-}
-
-#[test]
-fn parallel_adds_lose_nothing() {
-    let tmp = TempDir::new().unwrap();
-    let home = tmp.path().join("home");
-    fs::create_dir_all(&home).unwrap();
-    let register = register_in(&tmp);
-
-    let folders: Vec<PathBuf> = (0..20)
-        .map(|i| project_folder(tmp.path(), &format!("project {i:02} Ärger")))
-        .collect();
-    let children: Vec<Child> = folders
-        .iter()
-        .enumerate()
-        .map(|(i, folder)| {
-            todo_command(&home, folder, &register)
-                .args(["project", "add", "--name", &format!("p{i:02}")])
-                .stdout(Stdio::piped())
-                .stderr(Stdio::piped())
-                .spawn()
-                .expect("spawn todo")
-        })
-        .collect();
-    for child in children {
-        let out = child.wait_with_output().expect("wait for todo");
-        assert_json_error_free(&out, 0);
-    }
-
-    let mut names = names_in(&register);
-    assert_eq!(names.len(), 20, "{names:?}");
-    names.sort();
-    names.dedup();
-    assert_eq!(names.len(), 20, "every add must be kept: {names:?}");
-}
-
-#[test]
-fn the_register_defaults_to_the_user_data_folder() {
-    let tmp = TempDir::new().unwrap();
-    let home = tmp.path().join("home");
-    fs::create_dir_all(&home).unwrap();
-    let renderer = project_folder(tmp.path(), "renderer");
-
-    // `clean_todo_command` points LOCALAPPDATA and XDG_DATA_HOME into `home`, and TODO_REGISTER is
-    // not set.
-    let expected = if cfg!(windows) {
-        home.join("local-appdata")
-            .join("todo")
-            .join("projects.json")
-    } else {
-        home.join("xdg-data").join("todo").join("projects.json")
-    };
-    let out = clean_todo_command(&home, &renderer)
-        .args(["project", "add"])
-        .output()
-        .expect("run todo");
-    assert_json_error_free(&out, 0);
-    assert!(expected.is_file(), "register not at {}", expected.display());
-
-    let out = clean_todo_command(&home, tmp.path())
-        .args(["--json", "project", "list"])
-        .output()
-        .expect("run todo");
-    let json = parse_json(&out.stdout);
-    assert_eq!(json["data"]["register"], expected.display().to_string());
-    assert_eq!(json["data"]["projects"][0]["name"], "renderer");
-}
-
-#[test]
-fn a_register_that_another_todo_holds_is_busy_and_nothing_is_written() {
-    let tmp = TempDir::new().unwrap();
-    let home = tmp.path().join("home");
-    fs::create_dir_all(&home).unwrap();
-    let register = register_in(&tmp);
-    fs::create_dir_all(register.parent().unwrap()).unwrap();
-    let renderer = project_folder(tmp.path(), "renderer");
-
-    // Another process holds the register's lock: take it here, as a second process would.
-    let lock_path = register.with_file_name("projects.json.lock");
-    let held = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .open(&lock_path)
-        .expect("open lock file");
-    held.try_lock().expect("take the lock");
-
-    let out = todo_command(&home, &renderer, &register)
-        .env("TODO_TEST_LOCK_WAIT_MS", "200")
-        .args(["--json", "project", "add"])
-        .output()
-        .expect("run todo");
-    assert_json_error(&out, "BUSY", 3);
-    assert!(!register.exists(), "a busy register must not be written");
-
-    held.unlock().expect("release the lock");
-    let out = run_project(&home, &renderer, &register, &["project", "add"]);
-    assert_json_error_free(&out, 0);
-    assert_eq!(names_in(&register), ["renderer"]);
-}
-
-#[test]
-fn a_register_that_is_not_a_register_or_is_newer_is_refused_and_kept() {
-    let tmp = TempDir::new().unwrap();
-    let home = tmp.path().join("home");
-    fs::create_dir_all(&home).unwrap();
-    let register = register_in(&tmp);
-    fs::create_dir_all(register.parent().unwrap()).unwrap();
-    let renderer = project_folder(tmp.path(), "renderer");
-
-    for (body, code, exit) in [
-        ("not json at all", "UNSAFE_FILE", 4),
-        (r#"{"format": 2, "projects": []}"#, "TOOL_TOO_OLD", 4),
-    ] {
-        fs::write(&register, body).unwrap();
-        let out = run_project(&home, &renderer, &register, &["--json", "project", "list"]);
-        assert_json_error(&out, code, exit);
-        let out = run_project(&home, &renderer, &register, &["--json", "project", "add"]);
-        assert_json_error(&out, code, exit);
-        assert_eq!(
-            fs::read_to_string(&register).unwrap(),
-            body,
-            "file must be kept"
-        );
     }
 }

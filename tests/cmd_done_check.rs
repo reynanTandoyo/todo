@@ -1,7 +1,7 @@
 //! CLI tests for what `todo done` says about the task's check (T-254; R-VERIFY-3).
 //!
 //! Each case runs `done` once in text and once with `--json`, each time in a fresh project. The
-//! checks are the same tiny invented commands as in `cmd_verify.rs`. A check that must not run is a
+//! checks are the same tiny invented commands as in `support/verify.rs`. A check that must not run is a
 //! failing one, so a `done` that succeeds also shows that nothing ran.
 
 mod common;
