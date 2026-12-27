@@ -4259,6 +4259,21 @@ Each step is now written once for the page, and a chain is drawn when it is open
 - note (2026-12-27, claude-opus): added
 - note (2026-12-27, claude-opus): done — 12 files merged into 8; no test changed or deleted
 
+### T-373 · Refresh phase's skill for phase 2.3.0
+- status: done
+- owner: claude-opus
+- priority: P2 · difficulty: 1 · type: chore · area: process
+- why: phase 2.3.0 has no owner-only commands any more; the agent accepts changes of phase.toml itself
+- summary: The agents in this project now follow the newest rules of the delivery tool.
+- files: AGENTS.md, phase.toml, .claude/skills/phase/SKILL.md, .agents/skills/phase/SKILL.md
+- accept: phase agents check passes and phase config diff shows no difference
+- verify: phase agents check
+- verified: 2026-12-27
+- commit: b1d1ba0
+- by: Reynan Henry Tandoyo
+- note (2026-12-27, claude-opus): added
+- note (2026-12-27, claude-opus): done — phase skill install and phase agents install of phase 2.3.0; two comments in phase.toml corrected and accepted; AGENTS.md asks for 2.3.0 or newer
+
 ## Questions
 
 ### T-206 · When the new page is built from a real project: can you and your colleague each say within a minute what is done, what was cancelled, what is left and what needs you? Answer after T-203, before the 1.0.0 release (T-205).
